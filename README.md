@@ -4,15 +4,20 @@ Public repository for released research code, experiments, and reproducible arti
 
 Who it is for: Researchers and engineers reproducing or building on published experiments and tools.
 
-Built with: Python and project-specific scripts documented in each subdirectory.
+The signed calibration search uses C, C++ and Python.
 
 ## How to run
 
-Each project or experiment added to this repository includes its own setup and run instructions.
+On Linux with GNU Make, GCC, G++, GNU diff and Python 3.8 or later, run the following from the repository root.
+
+    cd signed-frames
+    make check
+
+The check builds the two solvers, generates every connected graph class on three through eight vertices, and compares their results for each class. It compares the regenerated table and individual rows with the saved files, then independently counts the classes and checks the six-qubit measurement signs. No downloads or random seeds are required. [More about the checks and file formats](signed-frames/README.md).
 
 ## Notable findings and artifacts
 
-[Signed Pauli frames](signed-frames/paper.pdf). On a six-qubit ring, knowing the signs of the measurement axes reduces the minimum number of calibrated sites from four to three. The [counts](signed-frames/counts.csv) group graph classes by the number of sites saved. They summarize the search and do not rerun it.
+[Signed Pauli frames](signed-frames/paper.pdf). On a six-qubit ring, knowing the signs of the measurement axes reduces the minimum number of calibrated sites from four to three. The [counts](signed-frames/counts.csv) group graph classes by the number of sites saved. The [per-graph results](signed-frames/results.csv) include the first optimal set and number of optimal sets for each rule.
 
 Build the [paper](signed-frames/paper.tex) by running `pdflatex paper.tex` twice inside `signed-frames` with a full TeX installation.
 
