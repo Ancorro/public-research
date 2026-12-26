@@ -51,11 +51,11 @@ To test a set \(S\), write the stabilizers without signs as binary pairs \((z,x)
 \end{equation}
 The blocks act as the identity on \(S\). Each remaining site has three nonzero choices for its row pair \((C_{ii},D_{ii})\). A singular denominator cannot yield a graph. Otherwise the two possible top rows differ by the bottom row, so exactly one clears the corresponding diagonal entry of \(H\). The search rejects any remaining loop on \(S\).
 
-For axis calibration, any generator signs can be corrected by local \(Z\) operations. For signed calibration, the search tracks the sign of each transformed generator and compares it with the corresponding product of generators of \(H\). Each available Pauli correction outside \(S\) contributes two binary variables. A correction flips a generator sign exactly when it anticommutes with that generator. Solving these linear equations tests whether all signs can be corrected simultaneously.
+For axis calibration, any generator signs can be corrected by local \(Z\) operations. For signed calibration, the search tracks the sign of each transformed generator and compares it with the corresponding product of generators of \(H\). Each single-qubit binary action has four Clifford lifts up to phase, differing by Pauli operations. Each correction outside \(S\) contributes two binary variables. A correction flips a generator sign exactly when it anticommutes with that generator. Solving these linear equations tests whether all signs can be corrected simultaneously.
 
 \section{Why the Six-Qubit Ring Needs Three or Four Sites}
 \label{sec:ring}
-Number the vertices from \(0\) through \(5\) in cyclic order. If adjacent sites remain uncalibrated, applying a Hadamard gate to both produces a different graph by an edge pivot~\cite{pivot}. For example, on the path \(0,1,2,3\), applying the gates at \(1,2\) replaces edges \(01,23\) by \(02,13\) and adds \(03\). This follows by exchanging \(X\) and \(Z\) in~\eqref{eq:generators} at both sites and multiplying the generators to restore graph form. Thus at least three sites must be calibrated, and any successful triple must alternate.
+Number the vertices from \(0\) through \(5\) in cyclic order. Adjacent sites have no common neighbor, so the edge pivot needs no sign correction~\cite{pivot}. If both sites are uncalibrated, Hadamard gates on them give a different graph. For example, on the path \(0,1,2,3\), applying the gates at \(1,2\) replaces edges \(01,23\) by \(02,13\) and adds \(03\). This follows by exchanging \(X\) and \(Z\) in~\eqref{eq:generators} at both sites and multiplying the generators to restore graph form. Thus at least three sites must be calibrated, and any successful triple must alternate.
 
 Choose \(S=\{0,2,4\}\). The remaining vertices form an independent set. With calibrated sites first, write \(R\) for the matrix of edges from \(S\) to its complement. In~\eqref{eq:transform}, invertibility forces \(D=I\), since the uncalibrated block of \(G\) vanishes. Clearing the diagonal at each uncalibrated site then forces its entry of \(B\) to vanish. The only change to the adjacency matrix is the addition of
 \begin{equation}
@@ -65,7 +65,7 @@ Choose \(S=\{0,2,4\}\). The remaining vertices form an independent set. With cal
 \end{equation}
 on \(S\). A zero diagonal requires \(t_1+t_5=t_1+t_3=t_3+t_5=0\) modulo two. All three bits must agree. Three zeros leave the ring unchanged. Three ones add the triangle on \(S\), producing the graph called the 3-sun. Fixing one more site forces its bit to zero, proving that four axis calibrations suffice and three fail.
 
-The allowed axis changes and Pauli corrections relate the two states by local unitaries. The states have equal subset entropies because local unitaries preserve the spectrum of every reduced state. Their signs differ. In the product \(K_0K_2K_4\), each odd site receives two \(Z\) factors, which cancel. Each internal edge of \(S\) contributes one minus sign when commuting all \(Z\) factors past the \(X\) factors. The ring has zero such edges and the 3-sun has three. The remaining \(Z\) factors cancel in pairs, giving
+The allowed axis changes and Pauli corrections relate the two states by local unitaries. The states have equal subset entropies because local unitaries preserve the spectrum of every reduced state. Their signs differ. In the product \(K_0K_2K_4\), each odd site receives two \(Z\) factors, which cancel. By the parity rule of Wu et al.~\cite{wu}, each internal edge of \(S\) contributes one minus sign when commuting all \(Z\) factors past the \(X\) factors. The ring has zero such edges and the 3-sun has three. The remaining \(Z\) factors cancel in pairs, giving
 \begin{equation}
  \langle X_0 X_2 X_4\rangle_{\mathrm{ring}}=+1,\qquad
  \langle X_0 X_2 X_4\rangle_{\mathrm{3\text{-}sun}}=-1.
@@ -76,6 +76,10 @@ Operations outside \(S\) preserve this expectation. Signed calibration therefore
 \clearpage
 \section{Results Across Connected Graphs}
 \label{sec:results}
+Starting from one edge, the search attaches each new vertex to every possible nonempty subset of earlier vertices. Every connected graph admits such an ordering along a spanning tree. The search groups vertices by degree and refines the groups three times using the group labels of neighbors. It minimizes the adjacency encoding over permutations within groups to remove duplicates.
+
+The search tests calibration sets in increasing order of size. For each vertex of degree at least two, the set must contain that vertex or a neighbor. Otherwise local complementation toggles all edges among its neighbors using only uncalibrated sites~\cite{pivot}, so a different graph remains possible.
+
 Table~\ref{tab:results} counts one representative of each connected simple graph up to isomorphism. Relabeling preserves both minima because it also relabels all possible calibration sets. The exhaustive search used exact binary arithmetic. A separate calculation with state vectors gave trace distance \(1\) between the two reduced states on \(S\), consistent with~\eqref{eq:sign}.
 
 \begin{table}[!htb]
@@ -116,6 +120,7 @@ Knowing outcome signs reduced the minimum from four sites to three on the ring a
 \bibitem{vdn} M.~Van den Nest, J.~Dehaene, and B.~De Moor, ``Graphical description of the action of local Clifford transformations on graph states,'' \emph{Phys. Rev. A}, vol.~69, no.~2, Art.~no.~022316, Feb. 2004, \doi{10.1103/PhysRevA.69.022316}.
 \bibitem{vandre} L.~Vandr\'e, J.~de Jong, F.~Hahn, A.~Burchardt, O.~G\"uhne, and A.~Pappa, ``Distinguishing graph states by the properties of their marginals,'' \emph{Phys. Rev. A}, vol.~111, no.~5, Art.~no.~052449, May 2025, \doi{10.1103/PhysRevA.111.052449}.
 \bibitem{pivot} M.~Mhalla and S.~Perdrix, ``Graph states, pivot minor, and universality of $(X,Z)$-measurements,'' arXiv:1202.6551, 2012. [Online]. Available: \url{https://arxiv.org/abs/1202.6551}
+\bibitem{wu} J.-Y.~Wu, H.~Kampermann, and D.~Bru{\ss}, ``Determining X-chains in graph states,'' \emph{J. Phys. A}, vol.~49, no.~5, Art.~no.~055302, 2016, \doi{10.1088/1751-8113/49/5/055302}.
 \end{thebibliography}
 \end{document}
 

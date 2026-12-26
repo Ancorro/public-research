@@ -22,7 +22,7 @@ Every paper, repository, dataset, model, and asset this project uses or builds o
 Code copied or adapted from elsewhere also names its source in a comment at the top of the file.
 
 - Michael Shell and contributors, [IEEEtran 1.8b](https://ctan.org/pkg/ieeetran), LaTeX Project Public License 1.3. The included class retains its original license.
-- The paper cites [Van den Nest, Dehaene and De Moor](https://doi.org/10.1103/PhysRevA.69.022316), [Vandré and coauthors](https://doi.org/10.1103/PhysRevA.111.052449) and [Mhalla and Perdrix](https://arxiv.org/abs/1202.6551). No content from those papers is redistributed.
+- The paper cites [Van den Nest, Dehaene and De Moor](https://doi.org/10.1103/PhysRevA.69.022316), [Vandré and coauthors](https://doi.org/10.1103/PhysRevA.111.052449), [Mhalla and Perdrix](https://arxiv.org/abs/1202.6551) and [Wu, Kampermann and Bruß](https://doi.org/10.1088/1751-8113/49/5/055302). No content from those papers is redistributed.
 
 ## Repo rules
 
