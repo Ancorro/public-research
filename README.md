@@ -15,3 +15,7 @@ Knowing the signs of the measurement axes reduces the number of sites needed to 
 ## Repository guide
 
 Each study has its own directory with the paper, source code, data, instructions and references. See [contributing](CONTRIBUTING.md) for the layout and [the license](LICENSE) for reuse terms.
+
+## Sources and attribution
+
+The [signed calibration bibliography](signed-frames/README.md#sources-and-attribution) lists the research papers and the separately licensed IEEEtran class used in this study.
