@@ -12,14 +12,17 @@ Each project or experiment added to this repository includes its own setup and r
 
 ## Notable findings and artifacts
 
-Notable findings and reproducible artifacts will be listed and linked here as projects are added.
+[Signed Pauli frames](signed-frames/paper.pdf). On a six-qubit ring, knowing the signs of the measurement axes reduces the minimum number of calibrated sites from four to three. The [counts](signed-frames/counts.csv) group graph classes by the number of sites saved. They summarize the search and do not rerun it.
+
+Build the [paper](signed-frames/paper.tex) by running `pdflatex paper.tex` twice inside `signed-frames` with a full TeX installation.
 
 ## Sources and attribution
 
 Every paper, repository, dataset, model, and asset this project uses or builds on, with its authors, link, and license.
 Code copied or adapted from elsewhere also names its source in a comment at the top of the file.
 
-- No external sources added yet.
+- Michael Shell and contributors, [IEEEtran 1.8b](https://ctan.org/pkg/ieeetran), LaTeX Project Public License 1.3. The included class retains its original license.
+- The paper cites [Van den Nest, Dehaene and De Moor](https://doi.org/10.1103/PhysRevA.69.022316), [Vandré and coauthors](https://doi.org/10.1103/PhysRevA.111.052449) and [Mhalla and Perdrix](https://arxiv.org/abs/1202.6551). No content from those papers is redistributed.
 
 ## Repo rules
 
