@@ -1,0 +1,5 @@
+#!/bin/sh
+guard=$(git config --get guard.script)
+[ -n "$guard" ] && [ -x "$guard" ] && exec "$guard" staged
+echo "pre-commit: commit guard not set up in this clone; rerun the project setup script" >&2
+exit 1
