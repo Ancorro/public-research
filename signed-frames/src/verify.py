@@ -4,6 +4,9 @@ import json
 from collections import Counter
 from itertools import combinations, permutations
 from math import factorial
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def connected_counts(limit):
@@ -43,9 +46,9 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Checks require Python assertions")
     test_product()
-    with open("graphs.csv") as f:
+    with open(ROOT / "build" / "graphs.csv") as f:
         rows = list(csv.DictReader(f))
-    with open("reference.json") as f:
+    with open(ROOT / "data" / "reference.json") as f:
         ref = json.load(f)
     assert len(rows) == len({(r["vertices"], r["edges"]) for r in rows}) == 12111
     for n, count in connected_counts(8):
