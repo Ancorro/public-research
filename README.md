@@ -1,8 +1,14 @@
 # public-research
 
-Public repository for released research code, experiments, and reproducible artifacts.
+## How Pauli signs reduce the number of calibrated qubits
 
-Who it is for: Researchers and engineers reproducing or building on published experiments and tools.
+[Paper](signed-frames/paper.pdf) · [Animation](signed-frames/signed_ring.mp4) · [Code and verification](signed-frames/) · [Elk Rock AI](https://elkrockai.com/research/)
+
+On a six-qubit ring, knowing the signs of the measurement axes reduces the minimum number of calibrated sites from four to three. Across all 12,111 connected graph classes with three to eight vertices, knowing the signs reduced the minimum in 3,893 cases (32.14%).
+
+![Three-qubit measurements on a ring give a product of +1. Adding the triangle changes the product to −1.](signed-frames/signed_ring.gif)
+
+The animation compares two ideal graph states. Each reading can vary, but the product distinguishes this pair. The calibration counts use complete state information and allow all graph shapes.
 
 The signed calibration search uses C, C++ and Python.
 
@@ -17,7 +23,7 @@ The check builds the two solvers, generates every connected graph class on three
 
 ## Notable findings and artifacts
 
-[Signed Pauli frames](signed-frames/paper.pdf). On a six-qubit ring, knowing the signs of the measurement axes reduces the minimum number of calibrated sites from four to three. The [counts](signed-frames/counts.csv) group graph classes by the number of sites saved. The [per-graph results](signed-frames/results.csv) include the first optimal set and number of optimal sets for each rule.
+The [counts](signed-frames/counts.csv) group graph classes by the number of sites saved. The [per-graph results](signed-frames/results.csv) include the first optimal set and number of optimal sets for each rule.
 
 Build the [paper](signed-frames/paper.tex) by running `pdflatex paper.tex` twice inside `signed-frames` with a full TeX installation.
 
