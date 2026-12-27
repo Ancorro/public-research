@@ -1,20 +1,29 @@
-"""Exact low-rank illustration, unrelated to the checkpoint parameter values."""
+"""Build the first figure from the four matched H200 observations."""
 from pathlib import Path
-import math
-n=18
-a=[math.cos(math.pi*(i+.5)/n) for i in range(n)]
-# Use orthogonal cosine basis to form two overlapping smooth modes.
-b=[math.cos(2*math.pi*(i+.5)/n) for i in range(n)]
-K=[[a[i]*a[j]+b[i]*b[j] for j in range(n)] for i in range(n)]
-F=[[int(i==j)-K[i][j]/10 for j in range(n)] for i in range(n)]
-assert max(abs(sum((K[i][k]+(i==k))*F[k][j] for k in range(n))-(i==j)) for i in range(n) for j in range(n))<1e-12
-D=[[sum(row[k]*F[k][j] for k in range(n)) for j in range(n)] for row in B]
-assert all(any(abs(row[j])>1e-10 for row in D) for j in range(n))
-def matrix(x,y,m,step):
- for i,row in enumerate(m):
-  for j,z in enumerate(row):
-   c=('sea' if z>0 else 'rust')+'!'+str(round(100*abs(z)**.5))+'!mist' if abs(z)>1e-10 else 'mist'
-   print(fr'\fill[{c}] ({x+j*step:.2f},{y-i*step:.2f}) rectangle ++({step-.28:.2f},-{step-.28:.2f});')
-matrix(0,30,B,7)
-matrix(163,39,F,4.4)
-matrix(279,30,D,7)
+import csv
+root=Path(__file__).resolve().parent
+with (root.parent/'data/timing.csv').open() as f:
+    data={(r['arm_id'],r['policy_id']):r for r in csv.DictReader(f) if r['concurrency_B']=='16'}
+rows=[data[a,p] for p in ['fixed_8_async','async_per_req_asc_085'] for a in ['unedited','edited']]
+assert all(r['gpu_name']=='NVIDIA H200 NVL' and int(r['n_prompts'])==40 for r in rows)
+t,n,c=[[float(r[k]) for r in rows] for k in ['total_wall_seconds','total_generated_tokens','n_correct']]
+def label(x,y,s,style=''):
+    print(fr'\node[anchor=west,inner sep=0pt,{style}] at ({x},{y}) {{{s}}};')
+label(0,110,'Qwen3-4B',r'font=\bfseries')
+label(0,94,'40 questions')
+for x,vals,limit,width,fmt,title,subtitle in [
+ (118,t,450,82,'.1f',fr'{100*(1-t[-1]/t[0]):.1f}\% less time','Batch time (seconds)'),
+ (251,n,1200000,76,',.0f',fr'{100*(1-n[-1]/n[0]):.1f}\% fewer tokens','Generated tokens'),
+ (401,c,40,65,'.0f',fr'{c[-1]-c[0]:.0f} more correct','Correct out of 40')]:
+    label(x,110,title,r'font=\large\bfseries,text=sea')
+    label(x,94,subtitle)
+    for i,v in enumerate(vals):
+        y=70-i*21
+        col=['ink!70','sea!75!black','ink!70','sea!75!black'][i]
+        end=x+width*v/limit
+        print(fr'\fill[{col}] ({x},{y-3.6}) rectangle ({end:.3f},{y+3.6});')
+        label(x+width+43 if x==251 else x+width+27 if x==118 else x+width+17,y,format(v,fmt),r'anchor=east,font=\small')
+for i,name in enumerate(['Original','Weight edit','Adaptive voting','Edit + voting']):
+    label(0,70-21*i,name,r'font=\bfseries' if i==3 else '')
+print(r'\draw[ink!60] (0,83)--(484,83) (0,-5)--(484,-5);')
+print(r'\draw[ink!25] (0,38.5)--(484,38.5);')

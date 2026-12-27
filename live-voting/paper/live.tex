@@ -27,26 +27,18 @@
 \setlength{\abovedisplayshortskip}{2pt}
 \setlength{\belowdisplayshortskip}{3pt}
 \begin{abstract}
-We edit 174 of 9728 columns per layer in Qwen3-4B. Calibration spreads the rank eight update across columns. After rounding, 80.7\% of entries in the two matrices changed. At eight attempts per question, mean output length fell from 3645 to 3106 tokens. We measure adaptive voting separately.
+We edit 174 of 9728 columns per layer in Qwen3-4B. Calibration spreads the rank eight update across columns. After rounding, 80.7\% of entries in the two matrices changed. At eight attempts per question, mean output length fell from 3645 to 3106 tokens. The original model took 440.6 seconds. With editing and adaptive voting, the same batch took 268.6 seconds.
 \end{abstract}
 \begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
 \begin{figure}[!ht]
 \centering
-\begin{tikzpicture}[x=1.2pt,y=1.2pt,font=\normalsize]
+\begin{tikzpicture}[x=1pt,y=1pt,font=\small]
 \input{hero}
-\node at (63,53) {Proposed edit $B$};
-\node at (202,53) {Filter $F$};
-\node at (342,53) {Calibrated edit $D$};
-\node at (144,-3) {\Large $\times$};
-\node at (260,-3) {\Large $=$};
-\node at (63,-53) {2 active columns};
-\node at (202,-53) {$F=(I+K/\lambda)^{-1}$};
-\node at (342,-53) {18 active columns};
 \end{tikzpicture}
-\caption{Calibration spreads a rank two edit across all 18 columns without increasing its rank. In this worked example, $D=BF$. Each column of $D$ combines the two active columns of $B$. Teal is positive, brown negative and gray zero. Darker cells indicate larger magnitudes.}\label{fig:hero}
+\caption{One run per setting on an \code{H200 NVL} with 16 slots. The top pair uses eight attempts per question. The bottom pair stops each question independently. Changes compare both methods together with the original eight attempts.}\label{fig:hero}
 \end{figure}
 \section{Introduction}
-In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank (Fig.~\ref{fig:hero}).
+In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank. With voting disabled, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
 \par\textit{Column selection.}
 Of 100 generations, 40 long, repetitive or truncated answers and 40 concise answers supplied the contrast. Let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define
 \begin{equation}
