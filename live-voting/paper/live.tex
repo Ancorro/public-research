@@ -19,7 +19,7 @@
 \thanks{Personal email~--~\href{mailto:stevencleasbymayeda@gmail.com}{\nolinkurl{stevencleasbymayeda@gmail.com}}.}%
 \thanks{Elk Rock AI~--~\href{mailto:steve@elkrockai.com}{\nolinkurl{steve@elkrockai.com}}.}%
 \thanks{Oregon State University~--~\href{mailto:cleasbys@oregonstate.edu}{\nolinkurl{cleasbys@oregonstate.edu}}.}%
-\thanks{Private draft, December 26, 2026. AI-sourced: Assisted by AI agents.}}
+\thanks{Technical report, December 26, 2026. AI-sourced: Assisted by AI agents.}}
 \maketitle\vspace{-20pt}
 \begingroup
 \setlength{\abovedisplayskip}{4pt}
@@ -27,7 +27,7 @@
 \setlength{\abovedisplayshortskip}{2pt}
 \setlength{\belowdisplayshortskip}{3pt}
 \begin{abstract}
-A rollout is one attempt to answer a question. The baseline samples exactly $k=8$ rollouts per question and returns the most frequent valid answer. Adaptive voting can stop before the eighth try. On 40 questions, editing two Qwen3-4B layers reduced mean length by 14.8\% at fixed $k$. With the edit and adaptive voting, the batch took 125 rollouts instead of 320 and finished in 268.6 seconds instead of 440.6. We measured inference only.
+Our contribution is a derivation of how calibration can spread a sparse weight edit without increasing rank, and a benchmark separating answer length from rollout count. We tested Qwen3-4B on 40 questions. At $k=8$ rollouts (tries) per question, editing cut mean tokens per try by 14.8\%. With the same cap, adaptive voting reduced tries from 320 to 125 on the edited model. Together the changes cut batch time by 39.0\% in one run.
 \end{abstract}
 \begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
 \begin{figure}[!ht]
@@ -39,7 +39,7 @@ A rollout is one attempt to answer a question. The baseline samples exactly $k=8
 \end{figure}
 \section{Introduction}
 Repeated rollouts can supply candidate solutions for evaluation, training data, or a final answer. Weight editing changes how each attempt is generated. Adaptive voting decides whether to request another attempt when the goal is a single answer.
-\par In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank. With all eight rollouts required, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
+\par In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. With eight rollouts required, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
 \par\textit{Rollout budget.} Let $\ell_{ij}$ count tokens in try $j$ of question $i$. For $k_i$ tries, the batch generates $T=\sum_{i=1}^{40}\sum_{j=1}^{k_i}\ell_{ij}$ tokens. Fixed sampling sets $k_i=8$. Adaptive voting allows $2\leq k_i\leq8$.
 \par\textit{Column selection.}
 Of 100 generations, 40 long, repetitive or truncated answers and 40 concise answers supplied the contrast. Let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define

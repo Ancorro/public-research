@@ -62,7 +62,7 @@ def frame(t,dark):
         line(58,102,1022,102)
     if t<4 or t>=19:
         top('Qwen3-4B    ·    Editing and voting','40 questions  ·  H200  ·  16 slots')
-        for x,num,title in [(58,'39.0%','less time'),(420,'57.5%','fewer tokens'),(817,'+6','correct')]:
+        for x,num,title in [(58,'39.0%','less time'),(420,'57.5%','fewer tokens'),(817,'+15','points')]:
             label(x,192,num,91,'ROMAN',teal)
             label(x,271,title,38)
         X=lambda u:154+(u-450000)/800000*820
@@ -84,8 +84,8 @@ def frame(t,dark):
             x,y=xy(row);dot(x,y,bg,17);dot(x,y,col,11)
             label(x+dx,y+dy,s,32,'BOLD',col,anchor)
         line(58,938,1022,938)
-        label(58,979,'8 attempts per question vs. stopping on agreement.',32)
-        label(58,1031,'31 → 37 correct with both changes. One run per setting.',30,'SANS',dim)
+        label(58,979,'8 tries per question vs. up to 8 with adaptive voting.',32)
+        label(58,1031,'Accuracy: 77.5% → 92.5%. One run per setting.',30,'SANS',dim)
     elif t<9.5:
         top('Weight editing','Layer 27   ·   archived extraction')
         label(56,184,'Eight output directions',67,'ROMAN')
