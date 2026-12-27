@@ -7,6 +7,11 @@
 \sisetup{group-separator={,},group-minimum-digits=4,group-digits=integer}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\doi}[1]{doi: \href{https://doi.org/#1}{#1}}
+\definecolor{sea}{HTML}{007978}
+\definecolor{rust}{HTML}{AC491F}
+\definecolor{ink}{HTML}{18334B}
+\definecolor{mist}{HTML}{EDF3F6}
+\setlength{\intextsep}{7pt}
 \begin{document}
 \title{Adaptive Voting and Weight Editing for Efficient Language Model Inference}
 \author{Steven~Cleasby-Mayeda%
@@ -23,57 +28,162 @@ Two schedules used the same voting rule on 40 questions. One waited for each rou
 \section{Introduction}
 Suppose one question already has two matching answers while another still awaits its second answer. A server can start work on the next question immediately. It can also wait until every question has completed the round. Waiting leaves some generation slots empty near the end of a round. Proceeding independently can leave a few hard questions running alone at the end of the batch. Which delay costs more depends on the work that remains.
 
-The experiment compares both schedules with the same voting rule and model weights. Table~\ref{tab:h200} also compares weights under each sampling rule. The primary outcome is elapsed time until the last answer in a batch of 40 questions. A token count measures generated text. It cannot describe how much of that work the server performed at the same time.
-\begin{table}[h]
-\centering\caption{Live \code{H200 NVL} results with 16 generation slots. Time covers all 40 questions. Lower time and higher correct counts are preferable.}\label{tab:h200}
-\begin{tabular}{llrrr}\toprule
-Weights&Sampling&Seconds&Total tokens&Correct\\\midrule
-Original&Eight attempts&440.6&1,166,553&31\\
-Original&Rounds&320.4&642,917&33\\
-Original&Independent&295.7&564,783&34\\
-Edited&Eight attempts&367.1&994,066&35\\
-Edited&Rounds&277.6&462,527&36\\
-Edited&Independent&268.6&495,215&37\\\bottomrule
-\end{tabular}
-\end{table}
+The experiment compares both schedules with the same voting rule and model weights. Figure~\ref{fig:timecost} also compares weights under each sampling rule. The primary outcome is elapsed time until the last answer in a batch of 40 questions. A token count measures generated text. It cannot describe how much of that work the server performed at the same time.
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
+\node[anchor=west,font=\sffamily\bfseries\small] at (0,6) {Sampling};
+\node[anchor=west,font=\sffamily\bfseries\small] at (120,6) {Elapsed seconds};
+\node[font=\sffamily\bfseries\small] at (329,6) {Tokens};
+\node[font=\sffamily\bfseries\small] at (412,6) {Correct};
+\fill[mist,rounded corners=3pt] (0,-40) rectangle (439,-2);
+\node[anchor=west,font=\sffamily\bfseries\small] at (3,-21) {Eight attempts};
+\draw[rust,line width=6pt] (96,-13) -- (245.80400000000003,-13);
+\node[anchor=west,text=rust] at (248.80400000000003,-13) {440.6};
+\node[anchor=east] at (356,-13) {1,166,553};
+\node[] at (412,-13) {31};
+\draw[sea,line width=6pt] (96,-29) -- (220.81400000000002,-29);
+\node[anchor=west,text=sea] at (223.81400000000002,-29) {367.1};
+\node[anchor=east] at (356,-29) {994,066};
+\node[] at (412,-29) {35};
+\fill[mist,rounded corners=3pt] (0,-82) rectangle (439,-44);
+\node[anchor=west,font=\sffamily\bfseries\small] at (3,-63) {Vote in rounds};
+\draw[rust,line width=6pt] (96,-55) -- (204.936,-55);
+\node[anchor=west,text=rust] at (207.936,-55) {320.4};
+\node[anchor=east] at (356,-55) {642,917};
+\node[] at (412,-55) {33};
+\draw[sea,line width=6pt] (96,-71) -- (190.38400000000001,-71);
+\node[anchor=west,text=sea] at (193.38400000000001,-71) {277.6};
+\node[anchor=east] at (356,-71) {462,527};
+\node[] at (412,-71) {36};
+\fill[mist,rounded corners=3pt] (0,-124) rectangle (439,-86);
+\node[anchor=west,font=\sffamily\bfseries\small] at (3,-105) {Independent};
+\draw[rust,line width=6pt] (96,-97) -- (196.538,-97);
+\node[anchor=west,text=rust] at (199.538,-97) {295.7};
+\node[anchor=east] at (356,-97) {564,783};
+\node[] at (412,-97) {34};
+\draw[sea,line width=6pt] (96,-113) -- (187.324,-113);
+\node[anchor=west,text=sea] at (190.324,-113) {268.6};
+\node[anchor=east] at (356,-113) {495,215};
+\node[] at (412,-113) {37};
+\node[anchor=west] at (6,-140) {\textcolor{rust}{\rule{13pt}{5pt} Original weights}\qquad\textcolor{sea}{\rule{13pt}{5pt} Edited weights}};
+\end{tikzpicture}
+\caption{All 40 questions on one \code{H200 NVL} with 16 slots. Each pair uses the same sampling rule. Time bars start at zero.}\label{fig:timecost}
+\end{figure}
+
 
 Against eight attempts with original weights, the edited model with independent voting took 39.0\% less time and generated 57.5\% fewer tokens. The time ratio was $440.551/268.561=1.64$. That comparison changes both the model and the sampling rule. With independent voting already enabled, the edit reduced elapsed time by 9.2\%. With the edit already applied, switching from rounds to independent decisions reduced elapsed time by only 3.2\%.
 \newpage
 \section{How the Comparison Was Run}
 \subsection{Questions and Generation}
-The benchmark reused a fixed subset of 25 MATH-500 problems and 15 MMLU-Pro questions in science, technology, engineering and mathematics. All 40 questions entered the queue together. The server used Qwen3-4B in thinking mode with bfloat16 weights, temperature 0.6, nucleus probability 0.95, one returned log probability per token, a context limit of 8192 tokens and at most 6144 generated tokens per attempt. The script defaults to seeds 42 through 49 by attempt index. The summary omits the actual seeds. It disables prefix caching and warms up the inference engine before timing.
-
-The edited model uses a fixed rank eight update in layers 27 and 30 with scale 20. A regularized projection with ridge parameter one limits changes along directions active during calibration. This adapts the idea of protecting selected directions during model editing~\cite{alpha}. The edit is fixed across questions. The timer excludes preparing the edit and loading the model.
+All 40 questions arrived together, 25 from MATH-500 and 15 from MMLU-Pro in technical subjects. Qwen3-4B used thinking mode, bfloat16 weights, temperature 0.6, nucleus probability 0.95, one log probability per token, an 8192-token context and a 6144-token generation cap. The script disables prefix caching and warms up the engine. It defaults to seeds 42 through 49. The run summary omits the seeds.
+A fixed rank eight update targets layers 27 and 30 at scale 20. Following the idea of protecting selected directions~\cite{alpha}, the filter multiplies each component by $1/(1+r)$, where $r$ is activation energy relative to the calibration mean. Figure~\ref{fig:edit} shows the effect for $r=4$ horizontally and $r=1/9$ vertically.
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
+\fill[mist,rounded corners=4pt] (0,0) rectangle (215,94);
+\draw[ink!45,->] (15,17)--(202,17);
+\draw[ink!45,->] (15,17)--(15,85);
+\draw[sea!50,dashed] (47,17)--(47,66);
+\draw[rust!60,dashed] (175,17)--(175,72);
+\draw[rust,->,line width=1.8pt] (15,17)--(175,72);
+\draw[sea,->,line width=1.8pt] (15,17)--(47,66.5);
+\node[text=sea] at (63,77) {Applied};
+\node[text=rust] at (167,82) {Proposed};
+\node at (109,7) {Frequently active direction};
+\node[anchor=west,font=\sffamily\bfseries\small] at (225,84) {Mean tokens per attempt};
+\node[anchor=west] at (225,64) {Eight attempts per question};
+\draw[rust,line width=8pt] (229,43)--(389,43);
+\draw[sea,line width=8pt] (229,22)--(365.4,22);
+\node[anchor=west,text=rust] at (391,43) {3,645};
+\node[anchor=west,text=sea] at (368,22) {3,106};
+\end{tikzpicture}
+\caption{An illustrative update (left) and measured answer length (right). Editing reduced mean length by 14.8\% over 320 attempts per model at 16 slots.}\label{fig:edit}
+\end{figure}
 \subsection{Voting and Scheduling}
-The fixed policy requests eight attempts per question. The two adaptive policies use the leading vote counts from Adaptive-Consistency~\cite{asc}. After at least two valid answers, let $a$ and $b$ denote the highest and second highest counts, with $b=0$ if only one answer has appeared. Sampling stops when
+The baseline takes eight attempts. Adaptive-Consistency~\cite{asc} checks the two largest valid vote counts $a,b$ after at least two valid answers. With no runner-up, $b=0$. Sampling stops at eight attempts or when
 \begin{equation}
 \Pr(X>1/2)\geq 0.85,\qquad X\sim\mathrm{Beta}(a+1,b+1).
 \end{equation}
-Two identical valid answers give 0.875. Two different answers give 0.5. This probability measures support for a lead. It does not estimate the probability that an answer is correct.
+Two matching answers give 0.875 and two different answers give 0.5. This measures support for a lead, not correctness. Rounds queue all first attempts before all second attempts and wait for the whole group. Independent workers queue pairs per question. Both then add one attempt per unresolved question at a time under the same slot limit (Fig.~\ref{fig:queue}).
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
+\node[anchor=west,font=\sffamily\bfseries\small] at (0,-8) {Rounds};
+\node[] at (99,0) {A};
+\draw[ink!15] (115,0)--(423,0);
+\node[] at (99,-18) {B};
+\draw[ink!15] (115,-18)--(423,-18);
+\fill[ink,rounded corners=2pt] (115,-7) rectangle (181,7);
+\node[text=white] at (148,0) {7 / 9};
+\fill[ink,rounded corners=2pt] (115,-25) rectangle (291,-11);
+\node[text=white] at (203,-18) {12 / 12};
+\fill[rust!12] (182,-7) rectangle (290,7);
+\node[text=rust] at (236,0) {Waiting};
+\fill[sea,rounded corners=2pt] (292,-7) rectangle (334,7);
+\node[text=white] at (313,0) {7};
+\fill[sea,rounded corners=2pt] (336,-7) rectangle (378,7);
+\node[text=white] at (357,0) {7};
+\fill[sea,rounded corners=2pt] (380,-7) rectangle (422,7);
+\node[text=white] at (401,0) {7};
+\draw[sea,densely dashed] (423,8)--(423,-26);
+\node[anchor=west,font=\sffamily\bfseries\small] at (0,-61) {Independent};
+\node[] at (99,-53) {A};
+\draw[ink!15] (115,-53)--(423,-53);
+\node[] at (99,-71) {B};
+\draw[ink!15] (115,-71)--(423,-71);
+\fill[ink,rounded corners=2pt] (115,-60) rectangle (181,-46);
+\node[text=white] at (148,-53) {7 / 9};
+\fill[ink,rounded corners=2pt] (115,-78) rectangle (291,-64);
+\node[text=white] at (203,-71) {12 / 12};
+\fill[sea,rounded corners=2pt] (182,-60) rectangle (224,-46);
+\node[text=white] at (203,-53) {7};
+\fill[sea,rounded corners=2pt] (226,-60) rectangle (268,-46);
+\node[text=white] at (247,-53) {7};
+\fill[sea,rounded corners=2pt] (270,-60) rectangle (312,-46);
+\node[text=white] at (291,-53) {7};
+\draw[sea,densely dashed] (313,-45)--(313,-79);
+\node[anchor=west] at (115,-91) {Earlier \hspace{228pt} Later};
+\draw[->,ink!60] (153,-91)--(388,-91);
+\end{tikzpicture}
+\caption{Illustrative answers. Question A gets two different answers while B is still running. Independent scheduling starts the next attempt immediately.}\label{fig:queue}
+\end{figure}
 
-Both adaptive schedules request two initial attempts per question and then one more at a time, up to eight. Rounds queue all first attempts before all second attempts. Each subsequent round waits for all active questions. Independent workers instead queue the initial pair together per question. Under independent scheduling, a worker checks its own question as soon as its attempts finish. When that question stops, the worker takes another from the queue. A shared limit caps concurrent generations, including the initial pairs.
-
-The server groups equivalent answers as they arrive. Invalid outputs consume time and cast no vote. The most frequent valid group wins at the cap, with ties resolved by answer key. A group receives credit if any member grades correct. The reference answer is used for grading only. The stopping decision sees only the answers already generated for that question.
-\subsection{What the Clock Includes}
-The script times generation, answer extraction, grading and scheduling together. It measures the entire batch, including the final unfinished question. It does not measure a typical user's response time. The server records how long generation requests occupy available slots. This quantity measures occupied request capacity, not processor arithmetic utilization.
+The server groups equivalent answers as they arrive. Invalid answers cast no vote. The largest group wins, with ties broken by answer key. Any correct member earns group credit. Reference answers affect grading only. Batch time includes generation, extraction, grading and scheduling. It excludes loading and editing. Occupancy measures time with generation slots in use.
 \newpage
 \section{The Schedules Changed Order}
-\begin{figure}[h]
+\begin{figure}[!ht]
 \centering
-\begin{tikzpicture}[x=5.12pt,y=20.48pt,font=\small]
-\draw[gray] (0,-0.6)--(0,2.6);
-\node[anchor=east] at (-5,2) {4\ slots};
-\fill[blue!60!black] (0,2-0.17) rectangle (10.85,2+0.17);
-\node[anchor=west] at ({max(0,10.85)+0.4},2) {+10.8\%};
-\node[anchor=east] at (-5,1) {8\ slots};
-\fill[blue!60!black] (0,1-0.17) rectangle (25.18,1+0.17);
-\node[anchor=west] at ({max(0,25.18)+0.4},1) {+25.2\%};
-\node[anchor=east] at (-5,0) {16\ slots};
-\fill[blue!60!black] (0,0-0.17) rectangle (-3.24,0+0.17);
-\node[anchor=west] at ({max(0,-3.24)+0.4},0) {-3.2\%};
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
+\node[font=\sffamily\bfseries\small] at (70,15) {4 slots};
+\fill[mist,rounded corners=3pt] (1,-65) rectangle (139,5);
+\draw[ink!40,dashed] (5,-42)--(135,-42);
+\draw[ink,line width=1.3pt] (47,-28.272)--(93,-27.744);
+\fill[rust] (47,-28.272) circle (3pt);
+\node[text=rust] at (23,-28.272) {+10.4\%};
+\fill[sea] (93,-27.744) circle (3pt);
+\node[text=sea] at (117,-27.744) {+10.8\%};
+\node[font=\sffamily\bfseries\small] at (219,15) {8 slots};
+\fill[mist,rounded corners=3pt] (150,-65) rectangle (288,5);
+\draw[ink!40,dashed] (154,-42)--(284,-42);
+\draw[ink,line width=1.3pt] (196,-32.76)--(242,-8.735999999999997);
+\fill[rust] (196,-32.76) circle (3pt);
+\node[text=rust] at (172,-32.76) {+7.0\%};
+\fill[sea] (242,-8.735999999999997) circle (3pt);
+\node[text=sea] at (266,-8.735999999999997) {+25.2\%};
+\node[font=\sffamily\bfseries\small] at (368,15) {16 slots};
+\fill[mist,rounded corners=3pt] (299,-65) rectangle (437,5);
+\draw[ink!40,dashed] (303,-42)--(433,-42);
+\draw[ink,line width=1.3pt] (345,-52.164)--(391,-46.224000000000004);
+\fill[rust] (345,-52.164) circle (3pt);
+\node[text=rust] at (321,-52.164) {-7.7\%};
+\fill[sea] (391,-46.224000000000004) circle (3pt);
+\node[text=sea] at (415,-46.224000000000004) {-3.2\%};
+\node[] at (219,-77) {\textcolor{rust}{Original weights}\quad to \quad\textcolor{sea}{Edited weights}\qquad Dashed line = equal time};
 \end{tikzpicture}
-\caption{Change in batch time when independent decisions replace rounds with edited weights. Negative values indicate a shorter run. Each bar compares schedules within one setting.}\label{fig:time}
+\caption{Time change from rounds to independent voting. Below zero, independent voting finished sooner. Each panel compares the same two schedules within one setting.}\label{fig:time}
 \end{figure}
+
 \begin{table}[h]
 \centering\caption{Edited model on the same 40 questions. Each pair lists rounds first and independent decisions second. Tokens are means per question.}\label{tab:times}
 \begin{tabular}{rlrrr}\toprule

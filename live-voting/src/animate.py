@@ -40,11 +40,11 @@ def frame(t,dark):
         q=math.atan2(v-y,u-x)
         g.polygon([(u,v)]+[(u-30*math.cos(q+r),v-30*math.sin(q+r)) for r in [-.45,.45]],c)
     if t<7:
-        text(58,61,'QWEN3-4B     /     WEIGHT EDITING',28,sub,'BOLD')
-        text(55,153,'Shorten each attempt',72,fg,'SERIF')
-        text(58,246,'In layers 27 and 30, the edit targets',39)
-        text(58,300,'patterns linked to longer answers.',39)
-        text(58,395,'Example of one weight update',32,sub,'BOLD')
+        text(58,61,'Qwen3-4B    ·    Layers 27 and 30',28,sub,'BOLD')
+        text(55,153,'Weight editing',72,fg,'SERIF')
+        text(58,246,'We reduced the update along directions',39)
+        text(58,300,'that were active during calibration.',39)
+        text(58,395,'Example in two dimensions',32,sub,'BOLD')
         x,y=113,816
         for j in range(5):
             line(x,y-j*84,963,y-j*84,grid)
@@ -58,13 +58,13 @@ def frame(t,dark):
             dy=295*(1-z+z*.9)
             arrow(x,y,x+dx,y-dy,blue)
             if z>.75:text(x+dx+22,y-dy-24,'Applied',34,blue,'BOLD')
-        text(111,861,'Direction often active in sample text',30,sub)
-        text(58,948,'The edit shrinks most along directions',39,fg,'BOLD')
-        text(58,1005,'the model uses often on that text.',39,fg,'BOLD')
+        text(111,861,'More active direction',30,sub)
+        if z>=.99:text(58,948,'Horizontal component     20% retained',39,fg,'BOLD')
+        if z>=.99:text(58,1005,'Vertical component           90% retained',39,fg,'BOLD')
     elif t<13:
-        text(58,61,'WEIGHT EDITING     /     MEASURED',28,sub,'BOLD')
-        text(55,153,'Eight attempts either way',67,fg,'SERIF')
-        text(58,242,'Mean tokens per attempt across 40 questions',37,sub)
+        text(58,61,'Qwen3-4B    ·    40 questions',28,sub,'BOLD')
+        text(55,153,'Mean answer length',67,fg,'SERIF')
+        text(58,242,'8 attempts per question, 320 per model',37,sub)
         z=progress(7.6,2.2)
         for i,(name,tokens,c) in enumerate([('Original weights',original,orange),('Edited weights',edited,blue)]):
             x=58+510*i
@@ -73,27 +73,27 @@ def frame(t,dark):
                 y=423+j*51
                 line(x,y,x+424,y,grid,13)
                 line(x,y,x+424*(1-z*(1-tokens/original)),y,c,13)
-            text(x,855,f'{round((original+z*(tokens-original))/320):,} tokens',43,c,'BOLD')
+            if i==0 or z==1:text(x,855,f'{round(tokens/320):,} tokens',43,c,'BOLD')
         if t>9.8:
             text(58,960,'14.8% fewer tokens per attempt',44,fg,'BOLD')
-            text(58,1020,'All eight lines show the mean for their group.',30,sub)
+            text(58,1020,'Line length represents the group mean.',30,sub)
     elif t<22:
         t-=13
-        text(58,61,'ADAPTIVE VOTING     /     ILLUSTRATION',27,sub,'BOLD')
-        text(55,144,'When can the next vote start?',64,fg,'SERIF')
-        text(58,219,'Two questions. Each starts with two answers.',37)
+        text(58,61,'Example    ·    Two questions',27,sub,'BOLD')
+        text(55,144,'Adaptive voting',64,fg,'SERIF')
+        text(58,219,'Each line ends with the model’s answer.',37)
         clock=min(14,max(0,(t-.65)*1.95))
         for i,offset in enumerate([8,3]):
             top=309+335*i
             color=[orange,blue][i]
-            text(58,top,['Wait for the round','Decide independently'][i],39,color,'BOLD')
+            text(58,top,['Synchronized rounds','Independent decisions'][i],39,color,'BOLD')
             x=lambda z:175+58*z
             for j in range(4):
                 y=top+68+j*49
                 line(175,y,987,y)
             for j in (0,2):
                 y=top+92+j*49
-                text(58,y,['Q1','Q2'][j//2],32,fg,'BOLD')
+                text(58,y,['A','B'][j//2],32,fg,'BOLD')
                 line(128,y-25,128,y+25,sub,3)
             if i==0 and clock>3:
                 g.rounded_rectangle((x(3),top+48,x(min(8,clock)),top+136),5,fill=mix(bg,orange,.13))
@@ -111,16 +111,16 @@ def frame(t,dark):
                 else:g.ellipse((right-8,y-8,right+8,y+8),color)
             if clock<offset+6:
                 line(x(clock),top+41,x(clock),top+241,fg,2)
-            else:text(1006,top,'Finished',31,color,'BOLD','rm')
-        text(58,959,'Q1 needs more votes if its answers differ.' if clock<3 else
-             'Q1 can try again while Q2 finishes.' if clock<8 else
-             'Q1 stops at four votes for 7 and one for 9.',36,fg,'BOLD')
-        text(58,1021,'Numbers show answers. Matching votes can end sampling.',30,sub)
+            if clock>=3:
+                lead=1+sum(clock>=offset+2*k for k in (1,2,3))
+                text(1006,top,f'A   {lead}–1',31,color,'BOLD','rm')
+        text(58,959,'A     More attempts after the 1–1 tie' if clock<14 else 'A     Stop at 4–1',36,fg,'BOLD')
+        text(58,1021,'B     Stop at 2–0' if clock>=8 else 'B     Waiting for both answers',34,sub)
     else:
-        text(58,61,'QWEN3-4B     /     H200     /     16 SLOTS',28,sub,'BOLD')
-        text(55,146,'Time for all 40 questions',66,fg,'SERIF')
-        text(58,222,'Edited model, independent voting',32,sub)
-        text(58,268,'Average attempts per question fell from 8 to 3.125.',36,fg,'BOLD')
+        text(58,61,'Qwen3-4B    ·    H200    ·    16 slots',28,sub,'BOLD')
+        text(55,146,'Batch time',66,fg,'SERIF')
+        text(58,222,'40 questions on the same device',32,sub)
+        text(58,268,'Edited model     320 attempts → 125 with independent voting',31,fg,'BOLD')
         for j,(label,pol) in enumerate([('Eight attempts','fixed_8_async'),('Vote in rounds','sync_wave_asc_085'),('Vote independently','async_per_req_asc_085')]):
             y=337+178*j
             text(58,y,label,36,fg,'BOLD')
@@ -133,8 +133,8 @@ def frame(t,dark):
                 text(1020,h,f'{v:.1f} s',33,fg,'BOLD','rm')
         line(58,846,1020,846)
         if t>=24.2:
-            text(58,919,'441 to 269 seconds with both changes',43,fg,'BOLD')
-            text(58,997,'One run each. Rounds won at 4 and 8 slots.',33,sub)
+            text(58,919,'440.6 s → 268.6 s     (−39%)',39,fg,'BOLD')
+            text(58,997,'One run each. Rounds were faster at 4 and 8 slots.',33,sub)
     return im
 if __name__=='__main__':
     selected={(r['arm_id'],r['policy_id']):r for r in rows if r['concurrency_B']=='16'}
@@ -142,6 +142,7 @@ if __name__=='__main__':
     original,edited=[int(selected[arm,'fixed_8_async']['total_generated_tokens']) for arm in ('unedited','edited')]
     assert round(100*(1-edited/original),1)==14.8
     assert float(selected['edited','async_per_req_asc_085']['mean_rollouts_per_prompt'])==3.125
+    assert float(selected['unedited','fixed_8_async']['mean_rollouts_per_prompt'])==8
     for dark in (True,False):
         stem='voting_dark' if dark else 'voting'
         for t in [0,4,11,17,21,26]:
