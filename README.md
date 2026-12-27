@@ -12,12 +12,6 @@ Knowing the signs of the measurement axes reduces the number of sites needed to 
 
 <img src="signed-frames/signed_ring.gif" width="360" alt="Three measurements on a six-qubit ring have product +1. Adding a triangle changes the product to −1.">
 
-## Language models
-
-### [Weight Editing and Adaptive Voting for Multi-Rollout Reasoning](live-voting/)
-
-With eight tries per question, weight editing reduced mean output length by 14.8%. With adaptive voting, the edited model used 125 tries across 40 questions, down from 320. [Paper](live-voting/paper.pdf) · [Measurements and checks](live-voting/)
-
 ## Repository guide
 
 Each study has its own directory with the paper, source code, data, instructions and references. See [contributing](CONTRIBUTING.md) for the layout and [the license](LICENSE) for reuse terms.
