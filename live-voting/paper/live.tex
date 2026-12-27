@@ -27,7 +27,7 @@
 \setlength{\abovedisplayshortskip}{2pt}
 \setlength{\belowdisplayshortskip}{3pt}
 \begin{abstract}
-Our contribution is a derivation of how calibration can spread a sparse weight edit without increasing rank, and a benchmark separating answer length from rollout count. We tested Qwen3-4B on 40 questions. At $k=8$ rollouts (tries) per question, editing cut mean tokens per try by 14.8\%. With the same cap, adaptive voting reduced tries from 320 to 125 on the edited model. Together the changes cut batch time by 39.0\% in one run.
+A model can spend fewer tokens by shortening each answer or by sampling fewer answers. We derive how calibration can spread a sparse weight edit across columns without increasing rank. We then measure the two sources of savings separately. On 40 questions, Qwen3-4B finished the batch 39\% sooner with editing and adaptive voting than with eight fixed attempts per question.
 \end{abstract}
 \begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
 \begin{figure}[!ht]
@@ -39,17 +39,16 @@ Our contribution is a derivation of how calibration can spread a sparse weight e
 \end{figure}
 \section{Introduction}
 Repeated rollouts can supply candidate solutions for evaluation, training data, or a final answer. Weight editing changes how each attempt is generated. Adaptive voting decides whether to request another attempt when the goal is a single answer.
-\par In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. With eight rollouts required, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
-\par\textit{Rollout budget.} Let $\ell_{ij}$ count tokens in try $j$ of question $i$. For $k_i$ tries, the batch generates $T=\sum_{i=1}^{40}\sum_{j=1}^{k_i}\ell_{ij}$ tokens. Fixed sampling sets $k_i=8$. Adaptive voting allows $2\leq k_i\leq8$.
+A rollout is one attempt to answer a question. To separate answer length from attempt count, we first fix the rollout budget and then allow early stopping (Fig.~\ref{fig:hero}).\par\textit{Rollout budget.} Let $\ell_{ij}$ count tokens in try $j$ of question $i$. For $k_i$ tries, the batch generates $T=\sum_{i=1}^{40}\sum_{j=1}^{k_i}\ell_{ij}$ tokens. Fixed sampling sets $k_i=8$. Adaptive voting allows $2\leq k_i\leq8$.
 \par\textit{Column selection.}
-Of 100 generations, 40 long, repetitive or truncated answers and 40 concise answers supplied the contrast. Let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define
+We edit the feedforward output matrix $W$ in two layers. For long and concise answers, let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define
 \begin{equation}
  u=\frac{\bar h_L-\bar h_C}{\|\bar h_L-\bar h_C\|_2+10^{-12}},\qquad
  c_i=(\bar x_{L,i}-\bar x_{C,i})\,u^\top W_{:i}.
 \end{equation}
-The scores sum to $u^\top W(\bar x_L-\bar x_C)$. The mask $M$ is diagonal and selects the top 174 signed scores.
+The scores sum to $u^\top W(\bar x_L-\bar x_C)$. The diagonal mask $M$ selects the largest signed scores.
 \par\textit{Output directions.}
-Let $U$ contain the top eight right singular vectors of the centered matrix of 200 span means (120 long, 80 concise). Stack the primary long spans in $H_L$. Take the first eight left singular vectors $Q$ and singular values $s_j$ of $UU^\top(H_L-\mathbf 1\bar h_C^\top)^\top$.
+Let $U$ contain the top eight right singular vectors of the centered matrix of span means from both groups. Stack the primary long spans in $H_L$. Take the first eight left singular vectors $Q$ and singular values $s_j$ of $UU^\top(H_L-\mathbf 1\bar h_C^\top)^\top$.
 With $w_j=s_j/(s_1+10^{-12})$ and $d_j=w_j/(\|w\|_2+10^{-12})$, the proposed update is
 \begin{equation}\label{eq:base}
  B=-20\,Q\,\mathrm{diag}(d_1,\ldots,d_8)Q^\top W M.
@@ -58,13 +57,13 @@ With $w_j=s_j/(s_1+10^{-12})$ and $d_j=w_j/(\|w\|_2+10^{-12})$, the proposed upd
 \newpage
 \section{From the Proposal to the Stored Weights}
 \subsection{Why the Sign Can Change}
-The derivation assumes exact arithmetic. The implementation stores the extracted directions and weights in 32-bit floating point. For a selected column $i$, orthonormality gives $q_j^\top B_{:i}=-20d_j q_j^\top W_{:i}$. Adding the original column yields
+The derivation assumes exact arithmetic. For a selected column $i$, orthonormality gives $q_j^\top B_{:i}=-20d_j q_j^\top W_{:i}$. Adding the original column yields
 \begin{equation}
  q_j^\top(W+B)_{:i}=(1-20d_j)\,q_j^\top W_{:i}.
 \end{equation}
-A nonzero component reverses sign when $d_j>0.05$ and grows in magnitude when $d_j>0.10$. In the archived extraction for layer 27, $d_1\simeq0.895$. A component of $+1$ would become $-16.90$ before filtering. This calculation concerns the proposal only. The live summary identifies the layers and scale but does not store a checksum of the extracted directions.
+A nonzero component reverses sign when $d_j>0.05$ and grows in magnitude when $d_j>0.10$. These thresholds apply to the proposal. Calibration subsequently mixes columns, so the sign of an individual stored coefficient cannot be read from this multiplier alone.
 \subsection{What Calibration Minimizes}
-Let $X_m,X_w$ stack input activations for Massive Multitask Language Understanding (MMLU) development prompts with answers and 32 WikiText-2 training passages. Each text is capped at 512 tokens. Set $G_j=X_j^\top X_j$. Equal trace normalization gives the two sources equal total weight, regardless of token count:
+Let $X_m$ and $X_w$ contain the inputs to $W$ on calibration questions and prose, respectively. Set $G_j=X_j^\top X_j$. Equal trace normalization gives the two sources equal total weight, regardless of token count:
 \begin{equation}
  K_0=\tfrac12\left(\frac{G_m}{\mathrm{tr}\,G_m}+\frac{G_w}{\mathrm{tr}\,G_w}\right),\qquad
  \lambda=\frac{\mathrm{tr}\,K_0}{9728},\qquad K=K_0+10^{-8}\lambda I.
@@ -114,12 +113,12 @@ The filter in Fig.~\ref{fig:filter} scales input directions, so it generally mix
 \end{equation}
 The second column changes because the two inputs are correlated. With a diagonal $K$, that column would stay zero. Right multiplication preserves the rank bound of eight before rounding.
 
-Across both layers the combined Frobenius norm fell from 24.587 to 15.614, retaining 63.5\% of the proposed update norm. After adding $D$ and storing the result in bfloat16, 40,172,815 of 49,807,360 entries differed. Rounding need not preserve rank.
+A sparse proposal can therefore produce a dense change. Low rank limits the number of independent directions, not the number of entries that can change. Rounding the stored weights need not preserve the rank bound.
 \newpage
 \section{Separating Answer Length From Attempt Count}
-We tested 25 MATH-500 and 15 MMLU-Pro technical questions. All 40 entered the queue together. Qwen3-4B used thinking mode, bfloat16 weights, temperature 0.6, nucleus probability 0.95, one log probability per token, an 8192-token context and a 6144-token output limit per attempt. The script disables prefix caching, warms the engine and defaults to seeds 42 through 49. The recorded summary omits the seeds. Time covers generation, extraction, grading and scheduling. It excludes model loading and edit preparation.
+We submitted the same set of math and science questions together in each run. We timed the batch until the final answer was graded. The timer included generation, answer extraction and scheduling. It excluded model loading and the one-time weight edit.
 \begin{table}[!ht]
-\centering\caption{One batch per configuration on an \code{H200 NVL} with 16 generation slots. Rollouts and tokens are totals over 40 questions. The mean is rollouts per question. Fewer seconds and more correct answers are preferable.}\label{tab:live}
+\centering\caption{One batch per setting. Rollouts and tokens are batch totals. The mean is tries per question.}\label{tab:live}
 \begin{tabular}{llrrrrr}\toprule
 Weights&Sampling&Rollouts&Mean&Tokens&Seconds&Correct\\\midrule
 Original&Fixed $k=8$&320&8.000&1,166,553&440.6&31\\
@@ -131,12 +130,13 @@ Edited&Independent&125&3.125&495,215&268.6&37\\\bottomrule
 \end{tabular}
 \end{table}
 
-In the fixed rows of Table~\ref{tab:live}, both models make $40\times8=320$ attempts. Editing reduces $T/320$ from 3645 to 3106 tokens per attempt. Adaptive voting can also reduce $k_i$. Slots limit simultaneous attempts.
+The first two rows of Table~\ref{tab:live} use the same number of rollouts. Editing reduced mean answer length by 14.8\%. The model could not save tokens by skipping a try in this comparison.
 \subsection{Adaptive Voting}
-After at least two valid answers, Adaptive-Consistency~\cite{asc} uses the two largest vote counts $a,b$, with $b=0$ for an absent runner-up. It stops if $\Pr(Z>1/2)\geq0.85$ for $Z\sim\mathrm{Beta}(a+1,b+1)$, or after eight attempts. Invalid answers consume time but cast no vote. The server groups equivalent answers as they arrive. Reference answers affect grading only.
+Adaptive-Consistency~\cite{asc} estimates the probability that the leading answer has more support than the runner-up. The server starts with two attempts. If the votes are inconclusive, it requests another answer, up to the same eight-try cap. Invalid answers count toward the cap but cast no vote. The reference answer is used only for grading.
 
-Rounds wait for all active questions. Independent workers advance each question after its initial pair, one attempt at a time. With edited weights this reduced the mean to $125/40=3.125$ tries. The 39.0\% time saving includes both editing and early stopping.
-Independent voting with edited weights took 9.0 seconds less than rounds at 16 slots but 10.8\% and 25.2\% longer at four and eight slots. Hardware varied and the eight-slot device is unrecorded. Single runs cannot establish a crossover or a reliable accuracy gain.
+Under synchronized voting, every active question waits for the round to finish. Under independent voting, each question can advance as soon as its own answers arrive. The latter schedule generated more tokens with edited weights but finished sooner in this batch.
+
+The ordering reversed in the two lower-concurrency runs. Hardware varied across settings, and each setting ran once. These data cannot identify a concurrency threshold or establish a reliable accuracy gain.
 \section{Related Work}
 Huang et~al.~\cite{huang} studied manifold steering for overthinking. AlphaEdit~\cite{alpha} protects directions during knowledge editing. Here a continuous filter penalizes changes on calibration inputs. Related serving work studies branch selection~\cite{sart} and schedules at fixed sample counts~\cite{count}.
 \section{Conclusion}
