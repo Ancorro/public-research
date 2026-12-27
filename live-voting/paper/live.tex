@@ -20,29 +20,47 @@
 \thanks{Elk Rock AI~--~\href{mailto:steve@elkrockai.com}{\nolinkurl{steve@elkrockai.com}}.}%
 \thanks{Oregon State University~--~\href{mailto:cleasbys@oregonstate.edu}{\nolinkurl{cleasbys@oregonstate.edu}}.}%
 \thanks{Private draft, December 26, 2026. AI-sourced: Assisted by AI agents.}}
-\maketitle
+\maketitle\vspace{-20pt}
+\begingroup
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{3pt}
 \begin{abstract}
-A weight edit in two layers of Qwen3-4B starts with 174 of 9728 columns per layer. After calibration and rounding, 80.7\% of the entries in the two matrices changed. We derive how a rank eight update can spread across columns, and why the proposed edit can reverse a component before calibration. With eight attempts on each of 40 questions, mean output length fell from 3645 to 3106 tokens per attempt. Adaptive voting reduced the number of attempts separately.
+We edit 174 of 9728 columns per layer in Qwen3-4B. Calibration spreads the rank eight update across columns. After rounding, 80.7\% of entries in the two matrices changed. At eight attempts per question, mean output length fell from 3645 to 3106 tokens. We measure adaptive voting separately.
 \end{abstract}
 \begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[x=1.2pt,y=1.2pt,font=\normalsize]
+\input{hero}
+\node at (63,53) {Proposed edit $B$};
+\node at (202,53) {Filter $F$};
+\node at (342,53) {Calibrated edit $D$};
+\node at (144,-3) {\Large $\times$};
+\node at (260,-3) {\Large $=$};
+\node at (63,-53) {2 active columns};
+\node at (202,-53) {$F=(I+K/\lambda)^{-1}$};
+\node at (342,-53) {18 active columns};
+\end{tikzpicture}
+\caption{Calibration spreads a rank two edit across all 18 columns without increasing its rank. In this worked example, $D=BF$. Each column of $D$ combines the two active columns of $B$. Teal is positive, brown negative and gray zero. Darker cells indicate larger magnitudes.}\label{fig:hero}
+\end{figure}
 \section{Introduction}
-Each feedforward block ends with a matrix $W\in\mathbb R^{2560\times9728}$ that maps an activation $x$ back to the residual stream. Column $i$ contributes $x_i W_{:i}$. We change this map once in layers 27 and 30 of Qwen3-4B. The construction uses the output directions associated with long answers to propose a change, then uses the input directions seen on separate text to constrain it. The distinction matters because these operations act on opposite sides of $W$.
-\subsection{Which Columns Contribute to the Contrast?}
-The extraction record contains 100 generations. The procedure selected 40 long, repetitive or truncated answers and 40 concise answers. It averaged hidden states within spans of each answer. Let $\bar h_L,\bar h_C$ denote the group means of the primary spans at a layer's output. Let $\bar x_L,\bar x_C$ denote the corresponding input means at its final feedforward matrix. Define
+In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank (Fig.~\ref{fig:hero}).
+\par\textit{Column selection.}
+Of 100 generations, 40 long, repetitive or truncated answers and 40 concise answers supplied the contrast. Let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define
 \begin{equation}
  u=\frac{\bar h_L-\bar h_C}{\|\bar h_L-\bar h_C\|_2+10^{-12}},\qquad
  c_i=(\bar x_{L,i}-\bar x_{C,i})\,u^\top W_{:i}.
 \end{equation}
-The scores sum to $u^\top W(\bar x_L-\bar x_C)$. Thus each score measures one column's signed contribution to the projected difference at this matrix. The diagonal mask $M$ selects the 174 largest signed scores, rather than the largest magnitudes. A large score can also reflect question difficulty.
-\subsection{Eight Output Directions}
-Let $H$ contain the 200 span means as rows (120 long, 80 concise). Let $U$ contain the first eight right singular vectors of the column-centered $H$. For the matrix $H_L$ of primary long spans, take the leading eight left singular vectors $Q$ and singular values $s_j$ of
-\begin{equation}
- E^\top=\left[(H_L-\mathbf 1\bar h_C^\top)UU^\top\right]^\top.
-\end{equation}
-Centering the pooled spans identifies shared variation. Subtracting the concise mean in the second step measures how the long spans depart from that reference. With $w_j=s_j/(s_1+10^{-12})$ and $d_j=w_j/(\|w\|_2+10^{-12})$, the proposed update is
+The scores sum to $u^\top W(\bar x_L-\bar x_C)$. The mask $M$ is diagonal and selects the top 174 signed scores.
+\par\textit{Output directions.}
+Let $U$ contain the top eight right singular vectors of the centered matrix of 200 span means (120 long, 80 concise). Stack the primary long spans in $H_L$. Take the first eight left singular vectors $Q$ and singular values $s_j$ of $UU^\top(H_L-\mathbf 1\bar h_C^\top)^\top$.
+With $w_j=s_j/(s_1+10^{-12})$ and $d_j=w_j/(\|w\|_2+10^{-12})$, the proposed update is
 \begin{equation}\label{eq:base}
  B=-20\,Q\,\mathrm{diag}(d_1,\ldots,d_8)Q^\top W M.
 \end{equation}
+\endgroup
 \newpage
 \section{From the Proposal to the Stored Weights}
 \subsection{Why the Sign Can Change}
