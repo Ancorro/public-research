@@ -1,0 +1,25 @@
+concurrency_B,gpu_name,arm_id,policy_id,n_prompts,n_correct,total_wall_seconds,total_generated_tokens,mean_tokens_per_prompt,mean_rollouts_per_prompt,slot_utilization_pct
+4,NVIDIA H100 80GB HBM3,unedited,fixed_8_async,40,34,1443.075,1171893,29297.3,8.0,99.46
+4,NVIDIA H100 80GB HBM3,unedited,sync_wave_asc_085,40,32,742.855,564388,14109.7,3.2,93.33
+4,NVIDIA H100 80GB HBM3,unedited,async_per_req_asc_085,40,33,819.943,588562,14714.0,3.25,88.75
+4,NVIDIA H100 80GB HBM3,unedited,async_per_req_cges_b10,40,33,1460.284,1157757,28943.9,8.0,96.77
+4,NVIDIA H100 80GB HBM3,edited,fixed_8_async,40,36,1219.978,995344,24883.6,8.0,99.45
+4,NVIDIA H100 80GB HBM3,edited,sync_wave_asc_085,40,35,614.887,445126,11128.1,2.8,89.09
+4,NVIDIA H100 80GB HBM3,edited,async_per_req_asc_085,40,35,681.582,460622,11515.5,2.925,83.1
+4,NVIDIA H100 80GB HBM3,edited,async_per_req_cges_b10,40,36,1226.191,973010,24325.2,8.0,96.49
+8,,unedited,fixed_8_async,40,32,1374.54,1152721,28818.0,8.0,98.69
+8,,unedited,sync_wave_asc_085,40,32,921.002,614064,15351.6,3.375,81.29
+8,,unedited,async_per_req_asc_085,40,32,985.818,631417,15785.4,3.425,76.85
+8,,unedited,async_per_req_cges_b10,40,33,1495.762,1159714,28992.8,8.0,90.64
+8,,edited,fixed_8_async,40,37,1172.381,989932,24748.3,8.0,98.04
+8,,edited,sync_wave_asc_085,40,36,691.137,464208,11605.2,2.9,77.88
+8,,edited,async_per_req_asc_085,40,37,865.181,558310,13957.8,3.4,76.23
+8,,edited,async_per_req_cges_b10,40,36,1259.339,986264,24656.6,8.0,89.96
+16,NVIDIA H200 NVL,unedited,fixed_8_async,40,31,440.551,1166553,29163.8,8.0,96.22
+16,NVIDIA H200 NVL,unedited,sync_wave_asc_085,40,33,320.381,642917,16072.9,3.525,70.03
+16,NVIDIA H200 NVL,unedited,async_per_req_asc_085,40,34,295.71,564783,14119.6,3.175,66.33
+16,NVIDIA H200 NVL,unedited,async_per_req_cges_b10,40,33,523.45,1167757,29193.9,8.0,78.8
+16,NVIDIA H200 NVL,edited,fixed_8_async,40,35,367.096,994066,24851.7,8.0,96.11
+16,NVIDIA H200 NVL,edited,sync_wave_asc_085,40,36,277.556,462527,11563.2,2.925,54.37
+16,NVIDIA H200 NVL,edited,async_per_req_asc_085,40,37,268.561,495215,12380.4,3.125,62.18
+16,NVIDIA H200 NVL,edited,async_per_req_cges_b10,40,33,438.388,960317,24007.9,8.0,74.99

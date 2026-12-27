@@ -1,0 +1,102 @@
+% profile: ieee-onecolumn
+\documentclass[journal,onecolumn,11pt]{IEEEtran}
+\usepackage{cite}
+\usepackage{booktabs,siunitx,amsmath,amssymb,graphicx,url,threeparttable}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\sisetup{group-separator={,},group-minimum-digits=4,group-digits=integer}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\doi}[1]{doi: \href{https://doi.org/#1}{#1}}
+\begin{document}
+\title{When Fewer Tokens Take Longer\\A Live Comparison of Two Voting Schedules for Qwen3-4B}
+\author{Steven~Cleasby-Mayeda%
+\thanks{S. Cleasby-Mayeda is with Oregon State University, Corvallis, OR 97331 USA.}%
+\thanks{Personal email~--~\href{mailto:stevencleasbymayeda@gmail.com}{\nolinkurl{stevencleasbymayeda@gmail.com}}.}%
+\thanks{Elk Rock AI~--~\href{mailto:steve@elkrockai.com}{\nolinkurl{steve@elkrockai.com}}.}%
+\thanks{Oregon State University~--~\href{mailto:cleasbys@oregonstate.edu}{\nolinkurl{cleasbys@oregonstate.edu}}.}%
+\thanks{Technical report, December 26, 2026. AI-sourced: Assisted by AI agents.}}
+\maketitle
+\begin{abstract}
+Two schedules used the same voting rule on 40 questions. One waited for each round of answers to finish. The other let each question proceed independently. With edited Qwen3-4B weights and 16 concurrent generations on an \code{H200}, independent scheduling generated 32,688 more tokens but finished 9.0 seconds earlier. It took longer in the four and eight slot runs. These single runs compare complete batches. Hardware differed across settings, so the results cannot identify a concurrency threshold.
+\end{abstract}
+\begin{IEEEkeywords}Adaptive sampling, large language models, scheduling, self-consistency.\end{IEEEkeywords}
+\section{Introduction}
+Suppose one question already has two matching answers while another still awaits its second answer. A server can start work on the next question immediately. It can also wait until every question has completed the round. Waiting leaves some generation slots empty near the end of a round. Proceeding independently can leave a few hard questions running alone at the end of the batch. Which delay costs more depends on the work that remains.
+
+The experiment compares both schedules with the same voting rule and model weights. Table~\ref{tab:h200} also compares weights under each sampling rule. The primary outcome is elapsed time until the last answer in a batch of 40 questions. A token count measures generated text. It cannot describe how much of that work the server performed at the same time.
+\begin{table}[h]
+\centering\caption{Live \code{H200 NVL} results with 16 generation slots. Time covers all 40 questions. Lower time and higher correct counts are preferable.}\label{tab:h200}
+\begin{tabular}{llrrr}\toprule
+Weights&Sampling&Seconds&Total tokens&Correct\\\midrule
+Original&Eight attempts&440.6&1,166,553&31\\
+Original&Rounds&320.4&642,917&33\\
+Original&Independent&295.7&564,783&34\\
+Edited&Eight attempts&367.1&994,066&35\\
+Edited&Rounds&277.6&462,527&36\\
+Edited&Independent&268.6&495,215&37\\\bottomrule
+\end{tabular}
+\end{table}
+
+Against eight attempts with original weights, the edited model with independent voting took 39.0\% less time and generated 57.5\% fewer tokens. The time ratio was $440.551/268.561=1.64$. That comparison changes both the model and the sampling rule. With independent voting already enabled, the edit reduced elapsed time by 9.2\%. With the edit already applied, switching from rounds to independent decisions reduced elapsed time by only 3.2\%.
+\newpage
+\section{How the Comparison Was Run}
+\subsection{Questions and Generation}
+The benchmark reused a fixed subset of 25 MATH-500 problems and 15 MMLU-Pro questions in science, technology, engineering and mathematics. All 40 questions entered the queue together. The server used Qwen3-4B in thinking mode with bfloat16 weights, temperature 0.6, nucleus probability 0.95, one returned log probability per token, a context limit of 8192 tokens and at most 6144 generated tokens per attempt. The script defaults to seeds 42 through 49 by attempt index. The summary omits the actual seeds. It disables prefix caching and warms up the inference engine before timing.
+
+The edited model uses a fixed rank eight update in layers 27 and 30 with scale 20. A regularized projection with ridge parameter one limits changes along directions active during calibration. This adapts the idea of protecting selected directions during model editing~\cite{alpha}. The edit is fixed across questions. The timer excludes preparing the edit and loading the model.
+\subsection{Voting and Scheduling}
+The fixed policy requests eight attempts per question. The two adaptive policies use the leading vote counts from Adaptive-Consistency~\cite{asc}. After at least two valid answers, let $a$ and $b$ denote the highest and second highest counts, with $b=0$ if only one answer has appeared. Sampling stops when
+\begin{equation}
+\Pr(X>1/2)\geq 0.85,\qquad X\sim\mathrm{Beta}(a+1,b+1).
+\end{equation}
+Two identical valid answers give 0.875. Two different answers give 0.5. This probability measures support for a lead. It does not estimate the probability that an answer is correct.
+
+Both adaptive schedules request two initial attempts per question and then one more at a time, up to eight. Rounds queue all first attempts before all second attempts. Each subsequent round waits for all active questions. Independent workers instead queue the initial pair together per question. Under independent scheduling, a worker checks its own question as soon as its attempts finish. When that question stops, the worker takes another from the queue. A shared limit caps concurrent generations, including the initial pairs.
+
+The server groups equivalent answers as they arrive. Invalid outputs consume time and cast no vote. The most frequent valid group wins at the cap, with ties resolved by answer key. A group receives credit if any member grades correct. The reference answer is used for grading only. The stopping decision sees only the answers already generated for that question.
+\subsection{What the Clock Includes}
+The script times generation, answer extraction, grading and scheduling together. It measures the entire batch, including the final unfinished question. It does not measure a typical user's response time. The server records how long generation requests occupy available slots. This quantity measures occupied request capacity, not processor arithmetic utilization.
+\newpage
+\section{The Schedules Changed Order}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=5.12pt,y=20.48pt,font=\small]
+\draw[gray] (0,-0.6)--(0,2.6);
+\node[anchor=east] at (-5,2) {4\ slots};
+\fill[blue!60!black] (0,2-0.17) rectangle (10.85,2+0.17);
+\node[anchor=west] at ({max(0,10.85)+0.4},2) {+10.8\%};
+\node[anchor=east] at (-5,1) {8\ slots};
+\fill[blue!60!black] (0,1-0.17) rectangle (25.18,1+0.17);
+\node[anchor=west] at ({max(0,25.18)+0.4},1) {+25.2\%};
+\node[anchor=east] at (-5,0) {16\ slots};
+\fill[blue!60!black] (0,0-0.17) rectangle (-3.24,0+0.17);
+\node[anchor=west] at ({max(0,-3.24)+0.4},0) {-3.2\%};
+\end{tikzpicture}
+\caption{Change in batch time when independent decisions replace rounds with edited weights. Negative values indicate a shorter run. Each bar compares schedules within one setting.}\label{fig:time}
+\end{figure}
+\begin{table}[h]
+\centering\caption{Edited model on the same 40 questions. Each pair lists rounds first and independent decisions second. Tokens are means per question.}\label{tab:times}
+\begin{tabular}{rlrrr}\toprule
+Slots&Device&Seconds&Tokens&Correct\\\midrule
+4&\code{H100}&614.9 / 681.6&11,128 / 11,516&35 / 35\\
+8&Unspecified&691.1 / 865.2&11,605 / 13,958&36 / 37\\
+16&\code{H200 NVL}&277.6 / 268.6&11,563 / 12,380&36 / 37\\\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:time} and Table~\ref{tab:times} compare the edited runs. With 16 slots, the independent schedule used 3.125 attempts per question compared with 2.925 in rounds. It occupied 62.2\% of available slot time compared with 54.4\%. Higher occupancy is consistent with the shorter run despite the extra work. It cannot establish the cause. The schedules produced different answers and lengths even with the same seed rule.
+
+The original weights showed the same direction of change. Independent decisions took 10.4\% longer with four slots and 7.0\% longer with eight, then 7.7\% less time with sixteen. The merged summary labels the overall file \code{H100} but identifies the 16-slot rows as \code{H200 NVL}\@. The eight-slot rows lack device labels. These are separate comparisons, not a controlled scaling curve.
+\section{Related Work}
+Earlier work studied adaptive voting~\cite{asc}, reducing overthinking through manifold steering~\cite{huang}, and combining shorter reasoning with dynamic branch selection in a serving system~\cite{sart}. Kashaniyan and Jannesari compared schedules at fixed sample counts~\cite{count}. The contribution here is a measured comparison of two schedules under both original and edited weights. The experiment does not establish a new voting algorithm or superiority over other serving systems.
+
+\section{Conclusion}
+Independent scheduling saved time only in the 16-slot comparison. Each configuration has one recorded time. There are no timing repeats to establish whether the nine second difference persists. One question changes accuracy by 2.5 percentage points. The aggregate counts cannot establish a reliable accuracy gain. A controlled follow-up would repeat both schedules in randomized order on one device and use identical recorded attempt lengths to isolate scheduling effects.
+\begin{thebibliography}{5}
+\bibitem{alpha} J.~Fang et~al., ``AlphaEdit: Null-Space Constrained Knowledge Editing for Language Models,'' 2024.\ \url{https://arxiv.org/abs/2410.02355}.
+\bibitem{asc} P.~Aggarwal et~al., ``Let\textquotesingle{}s Sample Step by Step: Adaptive-Consistency for Efficient Reasoning and Coding with LLMs,'' 2023.\ \url{https://arxiv.org/abs/2305.11860}.
+\bibitem{huang} Y.~Huang et~al., ``Mitigating Overthinking in Large Reasoning Models via Manifold Steering,'' 2025.\ \url{https://arxiv.org/abs/2505.22411}.
+\bibitem{sart} Y.~Wang et~al., ``Thinking Short and Right Over Thinking Long: Serving LLM Reasoning Efficiently and Accurately,'' 2025.\ \url{https://arxiv.org/abs/2505.13326}.
+\bibitem{count} M.~Kashaniyan and A.~Jannesari, ``Sample Count Is Not Enough: Candidate-Generation Strategy Shapes the Energy and Performance of LLM Test-Time Scaling,'' 2026.\ \url{https://arxiv.org/abs/2609.19499}.
+\end{thebibliography}
+\end{document}
