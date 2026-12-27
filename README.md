@@ -14,7 +14,7 @@ Knowing the signs of the measurement axes reduces the number of sites needed to 
 
 ## Language models
 
-### [When Fewer Tokens Take Longer](live-voting/)
+### [Adaptive Voting and Weight Editing for Efficient Language Model Inference](live-voting/)
 
 On 40 questions, independent voting generated 7.1% more tokens than synchronized voting but finished nine seconds sooner with 16 generation slots. The other two settings favored synchronized voting. [Paper](live-voting/paper.pdf) · [Measurements and checks](live-voting/)
 

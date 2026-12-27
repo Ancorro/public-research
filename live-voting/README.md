@@ -1,4 +1,4 @@
-# When Fewer Tokens Take Longer
+# Adaptive Voting and Weight Editing for Efficient Language Model Inference
 
 [Three-page paper](paper.pdf) · [Measured results](data/timing.csv) · [Manuscript](paper/live.tex)
 
