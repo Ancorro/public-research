@@ -12,6 +12,8 @@ The device changes across settings and each measurement was taken once. The smal
 
 [Dark](voting_dark.mp4) · [Light](voting.mp4)
 
-The first drawing projects one example update onto two calibration directions. The filter retains one fifth of the component on a direction with four times the mean activation energy and nine tenths on one with one ninth the mean. The voting timeline uses illustrative answers and lengths. The token means, attempt counts and elapsed times come from the 16-slot measurements.
+The opening compares the original and edited models with eight fixed attempts and independent adaptive voting. Each point represents a single 40-question batch. The signed multipliers come from the archived layer 27 extraction in data/edit.json and precede calibration. The live summary lacks a checksum for those directions.
 
-Run python src/animate.py with Pillow and FFmpeg installed. Set REGULAR, BOLD and SERIF to font paths on systems without Segoe UI and Georgia. Videos and posters go to build/.
+The rank-two example uses two orthogonal cosine vectors of squared norm nine. Its filter is the inverse of the identity plus a scaled sum of their outer products. As the scale increases from zero to one, two selected columns contribute to all eighteen. These are illustrative values.
+
+Run python src/animate.py with Pillow, matplotlib and FFmpeg. Set SANS, BOLD and ROMAN to font paths on systems without Segoe UI and Cambria. Outputs go to build/edit-film/.

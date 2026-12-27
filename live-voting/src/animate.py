@@ -1,155 +1,156 @@
-"""Render from the published CSV. The two-question timeline is illustrative."""
-import csv,os,subprocess,math
-from pathlib import Path
+"""Private motion figure. Run from any directory with Pillow, matplotlib and ffmpeg."""
+import csv, json, math, os, subprocess, io, sys
 from functools import lru_cache
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageColor
-
+from matplotlib.mathtext import math_to_image
+from matplotlib.font_manager import FontProperties
 root=Path(__file__).resolve().parents[1]
-out=root/'build'
-out.mkdir(exist_ok=True)
-rows=list(csv.DictReader((root/'data/timing.csv').open()))
-def read(b,p):
-    r,=[r for r in rows if r['concurrency_B']==str(b) and r['arm_id']=='edited' and r['policy_id']==p]
-    assert r['n_prompts']=='40'
-    return float(r['total_wall_seconds']),int(r['total_generated_tokens'])
-pairs=[(read(b,'sync_wave_asc_085'),read(b,'async_per_req_asc_085')) for b in (4,8,16)]
-(w,wt),(a,at)=pairs[-1]
-assert round(w-a,2)==9 and at-wt==32688
-assert [round(100*(y[0]/x[0]-1),1) for x,y in pairs]==[10.8,25.2,-3.2]
+out=root/'build'/'edit-film'
+out.mkdir(parents=True,exist_ok=True)
+with (root/'data/timing.csv').open() as f:
+    r={(d['arm_id'],d['policy_id']):d for d in csv.DictReader(f) if d['concurrency_B']=='16'}
+A,B,C,D=[r[m,p] for p in ('fixed_8_async','async_per_req_asc_085') for m in ('unedited','edited')]
+def val(row,k): return float(row[k])
+time=lambda row:val(row,'total_wall_seconds')
+tokens=lambda row:val(row,'total_generated_tokens')
+attempts=lambda row:round(val(row,'mean_rollouts_per_prompt')*40)
+gains=[100*(1-f(D)/f(A)) for f in (time,tokens)]
+assert [round(x,1) for x in gains]==[39,57.5] and [attempts(i) for i in (A,B,D)]==[320,320,125]
+assert all(q['n_prompts']=='40' and q['gpu_name']=='NVIDIA H200 NVL' for q in [A,B,C,D])
+data=json.loads((root/'data/edit.json').read_text())
+weights=data['extraction_weights']['27']
+mult=[1-20*x/(math.hypot(*weights)+1e-12) for x in weights]
+assert round(mult[0],2)==-16.90
 @lru_cache(None)
-def font(n,kind):
-    return ImageFont.truetype(os.environ.get(kind,dict(REGULAR='segoeui.ttf',BOLD='segoeuib.ttf',SERIF='georgia.ttf')[kind]),n)
-def mix(c,d,p):
-    return tuple(round(x+(y-x)*p) for x,y in zip(ImageColor.getrgb(c),ImageColor.getrgb(d)))
+def face(k,n):
+    return ImageFont.truetype(os.getenv(k,{'ROMAN':'cambria.ttc','SANS':'segoeui.ttf','BOLD':'segoeuib.ttf','ITALIC':'cambriai.ttf'}[k]),n)
+@lru_cache(None)
+def formula(s,col):
+    buf=io.BytesIO()
+    math_to_image('$'+s+'$',buf,prop=FontProperties(size=28,math_fontfamily='stix'),dpi=160,format='png',color='black')
+    alpha=Image.open(buf).convert('L').point(lambda v:255-v)
+    img=Image.new('RGBA',alpha.size,col)
+    img.putalpha(alpha)
+    return img
+def ramp(t):
+    t=min(1,max(0,t))
+    return t*t*(3-2*t)
+def mix(a,b,z):
+    return tuple(round(x+(y-x)*z) for x,y in zip(ImageColor.getrgb(a),ImageColor.getrgb(b)))
 def frame(t,dark):
-    bg,fg,sub,blue,orange,grid=('#0F172A','#F1F5F9','#B4C2DA','#62D7EF','#FFB477','#293854') if dark else ('#FFFFFF','#1A1D21','#46556A','#006C88','#A54804','#DFE6ED')
+    t=t%24
+    bg,fg,dim,grid,teal,ochre=('#0F172A','#F1F5F9','#B9C7D9','#2A3A50','#57E1C2','#FFB275') if dark else ('#FFFFFF','#1A1D21','#465568','#DAE1E6','#00715E','#AD4922')
     im=Image.new('RGB',(1080,1080),bg)
-    g=ImageDraw.Draw(im)
-    def text(x,y,s,n=32,c=fg,k='REGULAR',anchor='lm'):
-        f=font(n,k)
-        box=g.textbbox((x,y),s,font=f,anchor=anchor)
-        assert box[0]>=16 and box[2]<=1064 and box[1]>=0 and box[3]<=1080,(s,box)
-        g.text((x,y),s,font=f,fill=c,anchor=anchor)
-    def line(x,y,u,v,c=grid,r=2):
-        g.line((x,y,u,v),c,r)
-    def progress(start,duration):
-        x=max(0,min(1,(t-start)/duration))
-        return x*x*(3-2*x)
-    def arrow(x,y,u,v,c):
-        line(x,y,u,v,c,8)
-        q=math.atan2(v-y,u-x)
-        g.polygon([(u,v)]+[(u-30*math.cos(q+r),v-30*math.sin(q+r)) for r in [-.45,.45]],c)
-    if t<7:
-        text(58,61,'Qwen3-4B    ·    Layers 27 and 30',28,sub,'BOLD')
-        text(55,153,'Weight editing',72,fg,'SERIF')
-        text(58,246,'We reduced the update along directions',39)
-        text(58,300,'that were active during calibration.',39)
-        text(58,395,'Example in two dimensions',32,sub,'BOLD')
-        x,y=113,816
-        for j in range(5):
-            line(x,y-j*84,963,y-j*84,grid)
-        for j in range(11):line(x+j*85,y,x+j*85,480,grid)
-        # Two example eigenvalues in units of the calibration mean: 4 and 1/9.
-        z=progress(1.7,2.6)
-        arrow(x,y,x+642,y-295,orange)
-        text(770,521,'Proposed',34,orange,'BOLD')
-        if z>0:
-            dx=642*(1-z+z/5)
-            dy=295*(1-z+z*.9)
-            arrow(x,y,x+dx,y-dy,blue)
-            if z>.75:text(x+dx+22,y-dy-24,'Applied',34,blue,'BOLD')
-        text(111,861,'More active direction',30,sub)
-        if z>=.99:text(58,948,'Horizontal component     20% retained',39,fg,'BOLD')
-        if z>=.99:text(58,1005,'Vertical component           90% retained',39,fg,'BOLD')
-    elif t<13:
-        text(58,61,'Qwen3-4B    ·    40 questions',28,sub,'BOLD')
-        text(55,153,'Mean answer length',67,fg,'SERIF')
-        text(58,242,'8 attempts per question, 320 per model',37,sub)
-        z=progress(7.6,2.2)
-        for i,(name,tokens,c) in enumerate([('Original weights',original,orange),('Edited weights',edited,blue)]):
-            x=58+510*i
-            text(x,350,name,38,c,'BOLD')
-            for j in range(8):
-                y=423+j*51
-                line(x,y,x+424,y,grid,13)
-                line(x,y,x+424*(1-z*(1-tokens/original)),y,c,13)
-            if i==0 or z==1:text(x,855,f'{round(tokens/320):,} tokens',43,c,'BOLD')
-        if t>9.8:
-            text(58,960,'14.8% fewer tokens per attempt',44,fg,'BOLD')
-            text(58,1020,'Line length represents the group mean.',30,sub)
-    elif t<22:
-        t-=13
-        text(58,61,'Example    ·    Two questions',27,sub,'BOLD')
-        text(55,144,'Adaptive voting',64,fg,'SERIF')
-        text(58,219,'Each line ends with the model’s answer.',37)
-        clock=min(14,max(0,(t-.65)*1.95))
-        for i,offset in enumerate([8,3]):
-            top=309+335*i
-            color=[orange,blue][i]
-            text(58,top,['Synchronized rounds','Independent decisions'][i],39,color,'BOLD')
-            x=lambda z:175+58*z
-            for j in range(4):
-                y=top+68+j*49
-                line(175,y,987,y)
-            for j in (0,2):
-                y=top+92+j*49
-                text(58,y,['A','B'][j//2],32,fg,'BOLD')
-                line(128,y-25,128,y+25,sub,3)
-            if i==0 and clock>3:
-                g.rounded_rectangle((x(3),top+48,x(min(8,clock)),top+136),5,fill=mix(bg,orange,.13))
-                if clock>5.7:text(x(5.5),top+92,'waiting',29,orange,'BOLD','mm')
-            events=[(0,0,3,'7'),(1,0,2,'9'),(2,0,6,'12'),(3,0,8,'12')]
-            events += [(0,offset+j*2,offset+j*2+2,'7') for j in range(3)]
-            for row,start,end,answer in events:
-                y=top+68+row*49
-                if clock<=start:continue
-                right=x(min(clock,end))
-                line(x(start)+2,y,right,y,color,7)
-                if clock>=end:
-                    g.rounded_rectangle((right-45,y-21,right+2,y+21),9,color)
-                    text(right-21,y-1,answer,27,bg,'BOLD','mm')
-                else:g.ellipse((right-8,y-8,right+8,y+8),color)
-            if clock<offset+6:
-                line(x(clock),top+41,x(clock),top+241,fg,2)
-            if clock>=3:
-                lead=1+sum(clock>=offset+2*k for k in (1,2,3))
-                text(1006,top,f'A   {lead}–1',31,color,'BOLD','rm')
-        text(58,959,'A     More attempts after the 1–1 tie' if clock<14 else 'A     Stop at 4–1',36,fg,'BOLD')
-        text(58,1021,'B     Stop at 2–0' if clock>=8 else 'B     Waiting for both answers',34,sub)
+    d=ImageDraw.Draw(im)
+    def label(x,y,s,n=34,k='SANS',col=fg,anchor='lm'):
+        font=face(k,n)
+        l,top,right,bot=d.textbbox((x,y),s,font=font,anchor=anchor)
+        assert l>=12 and right<=1068 and top>=0 and bot<=1080,(s,l,right)
+        d.text((x,y),s,font=font,anchor=anchor,fill=col)
+    def line(x,y,u,v,col=grid,n=2):
+        d.line((x,y,u,v),fill=col,width=n)
+    def mathline(y,s):
+        eq=formula(s,fg)
+        assert eq.width<976,eq.width
+        im.paste(eq,((1080-eq.width)//2,y-eq.height//2),eq)
+    def dot(x,y,col,size=10):
+        d.ellipse((x-size,y-size,x+size,y+size),col)
+    def top(left,right):
+        label(58,59,left,30,'BOLD')
+        label(1022,59,right,30,'SANS',dim,'rm')
+        line(58,102,1022,102)
+    if t<4 or t>=19:
+        top('Qwen3-4B    ·    Editing and voting','40 questions  ·  H200  ·  16 slots')
+        for x,num,title in [(58,'39.0%','less time'),(420,'57.5%','fewer tokens'),(817,'+6','correct')]:
+            label(x,192,num,91,'ROMAN',teal)
+            label(x,271,title,38)
+        X=lambda u:154+(u-450000)/800000*820
+        Y=lambda v:794-(v-250)*2.01
+        label(60,357,'Batch time (seconds)',29,'BOLD',dim)
+        for y in [250,300,350,400,450]:
+            line(146,Y(y),1000,Y(y))
+            label(119,Y(y),str(y),29,'SANS',dim,'rm')
+        for v in [500000,750000,1000000,1250000]:
+            label(X(v),830,f'{v:,}',28,'SANS',dim,'mm')
+        label(568,891,'Generated tokens',30,'BOLD',dim,'mm')
+        xy=lambda q:(X(tokens(q)),Y(time(q)))
+        for src,dst,col,start in [(A,B,ochre,0),(B,D,teal,.86),(A,C,dim,0),(C,D,dim,.86)]:
+            x,y=xy(src);u,v=xy(dst)
+            z=1 if t<4 else ramp((t-19-start)/.95)
+            line(x,y,x+z*(u-x),y+z*(v-y),col,5 if col!=dim else 2)
+        for row,s,dx,dy,anchor,col,delay in [(A,'Original',-22,-9,'rm',fg,0),(B,'Edit only',24,-12,'lm',ochre,.72),(C,'Voting only',-21,-55,'rm',fg,.72),(D,'Edit + voting',24,5,'lm',teal,1.58)]:
+            if t>=19 and t-19<delay:continue
+            x,y=xy(row);dot(x,y,bg,17);dot(x,y,col,11)
+            label(x+dx,y+dy,s,32,'BOLD',col,anchor)
+        line(58,938,1022,938)
+        label(58,979,'8 attempts per question vs. stopping on agreement.',32)
+        label(58,1031,'31 → 37 correct with both changes. One run per setting.',30,'SANS',dim)
+    elif t<9.5:
+        top('Weight editing','Layer 27   ·   archived extraction')
+        label(56,184,'Eight output directions',67,'ROMAN')
+        label(58,271,'Proposed multiplier on a selected column',37,'SANS',dim)
+        mathline(378,r'q_j^\top(W+B)_{:i}=(1-20d_j)\,q_j^\top W_{:i}')
+        x=lambda v:926+v*42
+        for tick in [-16,-12,-8,-4,0]:
+            line(x(tick),493,x(tick),898)
+            label(x(tick),461,str(tick).replace('-','−'),27,'SANS',dim,'mm')
+        for j,m in enumerate(mult):
+            y=525+49*j
+            label(48,y,str(j+1),29,'SANS',dim)
+            z=ramp((t-4.25-j*.105)/1.4)
+            u=x(m*z)
+            line(x(0),y,u,y,teal if j else ochre,6)
+            dot(u,y,teal if j else ochre,9)
+            if z==1:label(u-19,y,f'−{abs(m):.2f}',28,'BOLD',fg,'rm')
+        line(58,931,1022,931)
+        label(58,978,'The first component changes sign and grows 16.9×.',34)
+        label(58,1029,'Calibration changes these values before storage.',31,'SANS',dim)
+    elif t<15:
+        top('Calibration','Worked example   ·   rank 2')
+        label(56,182,'How the edit spreads',68,'ROMAN')
+        mathline(307,r'D=B\,(I+K/\lambda)^{-1}')
+        a=[math.cos(math.pi*(i+.5)/18) for i in range(18)]
+        b=[math.cos(2*math.pi*(i+.5)/18) for i in range(18)]
+        z=ramp((t-10.55)/2.7)
+        # K/lambda = aa' + bb'. Both orthogonal vectors have squared norm 9.
+        def F(i,j):return int(i==j)-(a[i]*a[j]+b[i]*b[j])*z/(1+9*z)
+        for j in range(18):
+            for i in range(10):
+                val=math.cos((i+.5)*math.pi/10)*F(2,j)+math.sin((i+.5)*2*math.pi/10)*F(10,j)
+                x,y=99+j*49,401+i*43
+                d.rectangle((x,y,x+45,y+39),mix(grid,teal if val>0 else ochre,min(1,abs(val)**.42)))
+        label(540,882,'Two selected columns' if z==0 else 'All 18 columns change' if z==1 else 'Filtering the update',36,'BOLD',fg,'mm')
+        line(58,931,1022,931)
+        label(58,978,'The filter mixes columns without increasing rank.',34)
+        label(58,1029,'Green is positive. Orange is negative. Gray is zero.',30,'SANS',dim)
     else:
-        text(58,61,'Qwen3-4B    ·    H200    ·    16 slots',28,sub,'BOLD')
-        text(55,146,'Batch time',66,fg,'SERIF')
-        text(58,222,'40 questions on the same device',32,sub)
-        text(58,268,'Edited model     320 attempts → 125 with independent voting',31,fg,'BOLD')
-        for j,(label,pol) in enumerate([('Eight attempts','fixed_8_async'),('Vote in rounds','sync_wave_asc_085'),('Vote independently','async_per_req_asc_085')]):
-            y=337+178*j
-            text(58,y,label,36,fg,'BOLD')
-            for i,arm in enumerate(['unedited','edited']):
-                c=[orange,blue][i]
-                v=timings[arm,pol]
-                h=y+53+48*i
-                text(58,h,['Original','Edited'][i],30,c,'BOLD')
-                line(225,h,225+640*v/450*progress(22+j*.55,1),h,c,19)
-                text(1020,h,f'{v:.1f} s',33,fg,'BOLD','rm')
-        line(58,846,1020,846)
-        if t>=24.2:
-            text(58,919,'440.6 s → 268.6 s     (−39%)',39,fg,'BOLD')
-            text(58,997,'One run each. Rounds were faster at 4 and 8 slots.',33,sub)
+        top('Weight editing and voting','40 questions   ·   16 slots')
+        label(56,181,'Length and attempt count',65,'ROMAN')
+        for j,(title,lo,hi,first,second,units) in enumerate([
+            ('Mean tokens per attempt',tokens(A)/320,tokens(B)/320,'Original','Edited',''),
+            ('Total attempts',320,125,'Edited','Edited + voting','')]):
+            y=325+330*j
+            label(58,y,title,40,'BOLD')
+            for i,(v,name) in enumerate([(lo,first),(hi,second)]):
+                h=y+94+i*96
+                label(58,h,name,34)
+                z=ramp((t-15-j*.85)/1.2) if i else 1
+                line(344,h,856,h,grid,23)
+                line(344,h,344+512*(1-z+z*v/lo),h,teal if i else dim,23)
+                if z==1:label(1020,h,f'{v:,.0f}',43,'ROMAN',fg,'rm')
+        line(58,931,1022,931)
+        label(58,978,'Both length measurements use 8 attempts per question.',32)
+        label(58,1029,'Voting uses the edited model and stops on agreement.',30,'SANS',dim)
     return im
 if __name__=='__main__':
-    selected={(r['arm_id'],r['policy_id']):r for r in rows if r['concurrency_B']=='16'}
-    timings={k:float(v['total_wall_seconds']) for k,v in selected.items()}
-    original,edited=[int(selected[arm,'fixed_8_async']['total_generated_tokens']) for arm in ('unedited','edited')]
-    assert round(100*(1-edited/original),1)==14.8
-    assert float(selected['edited','async_per_req_asc_085']['mean_rollouts_per_prompt'])==3.125
-    assert float(selected['unedited','fixed_8_async']['mean_rollouts_per_prompt'])==8
     for dark in (True,False):
-        stem='voting_dark' if dark else 'voting'
-        for t in [0,4,11,17,21,26]:
-            frame(t,dark).save(out/f'{stem}{t}.png')
-        frame(26,dark).save(out/f'{stem}_poster.png')
-        proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1080','-r','20','-i','-','-c:v','libx264','-crf','16','-preset','veryfast','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart',str(out/f'{stem}.mp4')],stdin=subprocess.PIPE)
-        for n in range(580):
-            proc.stdin.write(frame(n/20,dark).tobytes())
-        proc.stdin.close()
-        assert proc.wait()==0
+        stem='edit-dark' if dark else 'edit-light'
+        assert frame(0,dark).tobytes()==frame(24,dark).tobytes()
+        for t in [0,7,10,14,18,20]:
+            frame(t,dark).save(out/f'{stem}-{t}.png')
+        if '--check' in sys.argv:continue
+        enc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1080','-r','20','-i','-','-c:v','libx264','-threads','2','-crf','16','-preset','veryfast','-pix_fmt','yuv420p','-movflags','+faststart',str(out/f'{stem}.mp4')],stdin=subprocess.PIPE)
+        for n in range(480):enc.stdin.write(frame(n/20,dark).tobytes())
+        enc.stdin.close()
+        assert enc.wait()==0
