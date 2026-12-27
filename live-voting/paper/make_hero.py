@@ -14,7 +14,7 @@ label(0,94,'40 questions')
 for x,vals,limit,width,fmt,title,subtitle in [
  (118,t,450,82,'.1f',fr'{100*(1-t[-1]/t[0]):.1f}\% less time','Batch time (seconds)'),
  (251,n,1200000,76,',.0f',fr'{100*(1-n[-1]/n[0]):.1f}\% fewer tokens','Generated tokens'),
- (401,c,40,65,'.0f',fr'{c[-1]-c[0]:.0f} more correct','Correct out of 40')]:
+ (392,[v*2.5 for v in c],100,54,'.1f',fr'+{(c[-1]-c[0])*2.5:.0f} points','Accuracy')]:
     label(x,110,title,r'font=\large\bfseries,text=sea')
     label(x,94,subtitle)
     for i,v in enumerate(vals):
@@ -22,7 +22,7 @@ for x,vals,limit,width,fmt,title,subtitle in [
         col=['ink!70','sea!75!black','ink!70','sea!75!black'][i]
         end=x+width*v/limit
         print(fr'\fill[{col}] ({x},{y-3.6}) rectangle ({end:.3f},{y+3.6});')
-        label(x+width+43 if x==251 else x+width+27 if x==118 else x+width+17,y,format(v,fmt),r'anchor=east,font=\small')
+        label(x+width+43 if x==251 else x+width+27 if x==118 else x+width+38,y,format(v,fmt)+(r'\%' if x==392 else ''),r'anchor=east,font=\small')
 for i,name in enumerate(['Original, 8 tries','Edited, 8 tries','Original, up to 8','Edited, up to 8']):
     label(0,70-21*i,name,r'font=\bfseries' if i==3 else '')
 print(r'\draw[ink!60] (0,83)--(484,83) (0,-5)--(484,-5);')
