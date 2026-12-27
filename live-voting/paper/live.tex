@@ -13,7 +13,7 @@
 \definecolor{mist}{HTML}{EDF3F6}
 \setlength{\intextsep}{7pt}
 \begin{document}
-\title{Adaptive Voting and Weight Editing for Efficient Language Model Inference}
+\title{Adaptive Voting and Weight Editing for Multi-Rollout Language Model Inference}
 \author{Steven~Cleasby-Mayeda%
 \thanks{S. Cleasby-Mayeda is with Oregon State University, Corvallis, OR 97331 USA.}%
 \thanks{Personal email~--~\href{mailto:stevencleasbymayeda@gmail.com}{\nolinkurl{stevencleasbymayeda@gmail.com}}.}%
@@ -27,7 +27,7 @@
 \setlength{\abovedisplayshortskip}{2pt}
 \setlength{\belowdisplayshortskip}{3pt}
 \begin{abstract}
-We edit 174 of 9728 columns per layer in Qwen3-4B. Calibration spreads the rank eight update across columns. After rounding, 80.7\% of entries in the two matrices changed. At eight attempts per question, mean output length fell from 3645 to 3106 tokens. The original model took 440.6 seconds. With editing and adaptive voting, the same batch took 268.6 seconds.
+A rollout is one attempt to answer a question. The baseline samples exactly $k=8$ rollouts per question and returns the most frequent valid answer. Adaptive voting can stop before the eighth try. On 40 questions, editing two Qwen3-4B layers reduced mean length by 14.8\% at fixed $k$. With the edit and adaptive voting, the batch took 125 rollouts instead of 320 and finished in 268.6 seconds instead of 440.6. We did not test single-rollout inference.
 \end{abstract}
 \begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
 \begin{figure}[!ht]
@@ -35,10 +35,11 @@ We edit 174 of 9728 columns per layer in Qwen3-4B. Calibration spreads the rank 
 \begin{tikzpicture}[x=1pt,y=1pt,font=\small]
 \input{hero}
 \end{tikzpicture}
-\caption{One run per setting on an \code{H200 NVL} with 16 slots. The top pair uses eight attempts per question. The bottom pair stops each question independently. Changes compare both methods together with the original eight attempts.}\label{fig:hero}
+\caption{The top two rows use exactly eight tries per question. The bottom two allow up to eight and stop on vote confidence. Gains compare the last row with the first. Each setting ran once on an \code{H200 NVL} with 16 concurrent generation slots.}\label{fig:hero}
 \end{figure}
 \section{Introduction}
-In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank. With voting disabled, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
+In layers 27 and 30 we edit the final feedforward matrix $W\in\mathbb R^{2560\times9728}$. The proposal selects columns. Calibration mixes them without increasing rank. With all eight rollouts required, editing alone saved 73.5 seconds (Fig.~\ref{fig:hero}).
+\par\textit{Rollout budget.} Let $\ell_{ij}$ count tokens in try $j$ of question $i$. For $k_i$ tries, the batch generates $T=\sum_{i=1}^{40}\sum_{j=1}^{k_i}\ell_{ij}$ tokens. Fixed sampling sets $k_i=8$. Adaptive voting allows $2\leq k_i\leq8$.
 \par\textit{Column selection.}
 Of 100 generations, 40 long, repetitive or truncated answers and 40 concise answers supplied the contrast. Let $\bar h_L,\bar h_C$ be mean layer outputs over primary spans and $\bar x_L,\bar x_C$ the corresponding means at the input of $W$. Define
 \begin{equation}
@@ -117,29 +118,28 @@ Across both layers the combined Frobenius norm fell from 24.587 to 15.614, retai
 \section{Separating Answer Length From Attempt Count}
 We tested 25 MATH-500 and 15 MMLU-Pro technical questions. All 40 entered the queue together. Qwen3-4B used thinking mode, bfloat16 weights, temperature 0.6, nucleus probability 0.95, one log probability per token, an 8192-token context and a 6144-token output limit per attempt. The script disables prefix caching, warms the engine and defaults to seeds 42 through 49. The recorded summary omits the seeds. Time covers generation, extraction, grading and scheduling. It excludes model loading and edit preparation.
 \begin{table}[!ht]
-\centering\caption{One batch per configuration on an \code{H200 NVL} with 16 generation slots. Attempts and tokens are totals over 40 questions. Fewer seconds and more correct answers are preferable.}\label{tab:live}
-\begin{tabular}{llrrrr}\toprule
-Weights&Sampling&Attempts&Tokens&Seconds&Correct\\\midrule
-Original&Fixed&320&1,166,553&440.6&31\\
-Edited&Fixed&320&994,066&367.1&35\\\midrule
-Original&Rounds&141&642,917&320.4&33\\
-Edited&Rounds&117&462,527&277.6&36\\\midrule
-Original&Independent&127&564,783&295.7&34\\
-Edited&Independent&125&495,215&268.6&37\\\bottomrule
+\centering\caption{One batch per configuration on an \code{H200 NVL} with 16 generation slots. Rollouts and tokens are totals over 40 questions. The mean is rollouts per question. Fewer seconds and more correct answers are preferable.}\label{tab:live}
+\begin{tabular}{llrrrrr}\toprule
+Weights&Sampling&Rollouts&Mean&Tokens&Seconds&Correct\\\midrule
+Original&Fixed $k=8$&320&8.000&1,166,553&440.6&31\\
+Edited&Fixed $k=8$&320&8.000&994,066&367.1&35\\\midrule
+Original&Rounds&141&3.525&642,917&320.4&33\\
+Edited&Rounds&117&2.925&462,527&277.6&36\\\midrule
+Original&Independent&127&3.175&564,783&295.7&34\\
+Edited&Independent&125&3.125&495,215&268.6&37\\\bottomrule
 \end{tabular}
 \end{table}
 
-The fixed rows of Table~\ref{tab:live} isolate the comparison with eight attempts per question. Mean tokens per attempt fell by 14.8\%. The edited model finished 73.5 seconds sooner. These runs compare the full edit with the original weights. They cannot tell us how much of the difference came from the calibration filter alone.
+In the fixed rows of Table~\ref{tab:live}, both models make $40\times8=320$ attempts. Editing reduces $T/320$ from 3645 to 3106 tokens per attempt. Adaptive voting can also reduce $k_i$. Slots limit simultaneous attempts.
 \subsection{Adaptive Voting}
-After two valid answers, Adaptive-Consistency~\cite{asc} uses the two largest vote counts $a,b$, with $b=0$ for an absent runner-up. It stops if $\Pr(Z>1/2)\geq0.85$ for $Z\sim\mathrm{Beta}(a+1,b+1)$, or after eight attempts. Invalid answers consume time but cast no vote. The server groups equivalent answers as they arrive. Reference answers affect grading only.
+After at least two valid answers, Adaptive-Consistency~\cite{asc} uses the two largest vote counts $a,b$, with $b=0$ for an absent runner-up. It stops if $\Pr(Z>1/2)\geq0.85$ for $Z\sim\mathrm{Beta}(a+1,b+1)$, or after eight attempts. Invalid answers consume time but cast no vote. The server groups equivalent answers as they arrive. Reference answers affect grading only.
 
-Rounds queue all first attempts before second attempts and wait for the group. Independent workers request an initial pair per question, then add attempts one at a time. With edited weights, switching from eight attempts to independent voting reduced the count from 320 to 125. The 39.0\% time reduction from 440.6 to 268.6 seconds includes both changes.
-
-Against rounds with edited weights, independent voting generated 32,688 more tokens but finished 9.0 seconds sooner. At four and eight slots it took 10.8\% and 25.2\% longer. Devices differed across settings, and the eight-slot rows lack device labels. One run per configuration cannot establish a scheduling threshold or a reliable accuracy gain.
+Rounds wait for all active questions. Independent workers advance each question after its initial pair, one attempt at a time. With edited weights this reduced the mean to $125/40=3.125$ tries. The 39.0\% time saving includes both editing and early stopping.
+Independent voting with edited weights took 9.0 seconds less than rounds at 16 slots but 10.8\% and 25.2\% longer at four and eight slots. Hardware varied and the eight-slot device is unrecorded. Single runs cannot establish a crossover or a reliable accuracy gain.
 \section{Related Work}
 Huang et~al.~\cite{huang} studied manifold steering for overthinking. AlphaEdit~\cite{alpha} protects directions during knowledge editing. Here a continuous filter penalizes changes on calibration inputs. Related serving work studies branch selection~\cite{sart} and schedules at fixed sample counts~\cite{count}.
 \section{Conclusion}
-The edit changed mean length even at a fixed attempt count. A matched comparison of the proposal $B$ and the filtered update $D$ would test whether calibration preserves answer quality while retaining that reduction.
+These comparisons use an eight-rollout budget. They establish neither a speedup at $k=1$ nor the effect of the calibration filter alone.
 \begin{thebibliography}{5}
 \bibitem{asc} P.~Aggarwal et~al., ``Let\textquotesingle{}s Sample Step by Step: Adaptive-Consistency for Efficient Reasoning and Coding with LLMs,'' 2023.\ \url{https://arxiv.org/abs/2305.11860}.
 \bibitem{huang} Y.~Huang et~al., ``Mitigating Overthinking in Large Reasoning Models via Manifold Steering,'' 2025.\ \url{https://arxiv.org/abs/2505.22411}.

@@ -23,7 +23,7 @@ for x,vals,limit,width,fmt,title,subtitle in [
         end=x+width*v/limit
         print(fr'\fill[{col}] ({x},{y-3.6}) rectangle ({end:.3f},{y+3.6});')
         label(x+width+43 if x==251 else x+width+27 if x==118 else x+width+17,y,format(v,fmt),r'anchor=east,font=\small')
-for i,name in enumerate(['Original','Weight edit','Adaptive voting','Edit + voting']):
+for i,name in enumerate(['Original, 8 tries','Edited, 8 tries','Original, up to 8','Edited, up to 8']):
     label(0,70-21*i,name,r'font=\bfseries' if i==3 else '')
 print(r'\draw[ink!60] (0,83)--(484,83) (0,-5)--(484,-5);')
 print(r'\draw[ink!25] (0,38.5)--(484,38.5);')
