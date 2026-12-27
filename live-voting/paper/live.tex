@@ -19,193 +19,121 @@
 \thanks{Personal email~--~\href{mailto:stevencleasbymayeda@gmail.com}{\nolinkurl{stevencleasbymayeda@gmail.com}}.}%
 \thanks{Elk Rock AI~--~\href{mailto:steve@elkrockai.com}{\nolinkurl{steve@elkrockai.com}}.}%
 \thanks{Oregon State University~--~\href{mailto:cleasbys@oregonstate.edu}{\nolinkurl{cleasbys@oregonstate.edu}}.}%
-\thanks{Technical report, December 26, 2026. AI-sourced: Assisted by AI agents.}}
+\thanks{Private draft, December 26, 2026. AI-sourced: Assisted by AI agents.}}
 \maketitle
 \begin{abstract}
-Two schedules used the same voting rule on 40 questions. One waited for each round of answers to finish. The other let each question proceed independently. With edited Qwen3-4B weights and 16 concurrent generations on an \code{H200}, independent scheduling generated 32,688 more tokens but finished 9.0 seconds earlier. It took longer in the four and eight slot runs. These single runs compare complete batches. Hardware differed across settings, so the results cannot identify a concurrency threshold.
+A weight edit in two layers of Qwen3-4B starts with 174 of 9728 columns per layer. After calibration and rounding, 80.7\% of the entries in the two matrices changed. We derive how a rank eight update can spread across columns, and why the proposed edit can reverse a component before calibration. With eight attempts on each of 40 questions, mean output length fell from 3645 to 3106 tokens per attempt. Adaptive voting reduced the number of attempts separately.
 \end{abstract}
-\begin{IEEEkeywords}Adaptive sampling, large language models, scheduling, self-consistency.\end{IEEEkeywords}
+\begin{IEEEkeywords}Adaptive voting, model calibration, weight editing.\end{IEEEkeywords}
 \section{Introduction}
-Suppose one question already has two matching answers while another still awaits its second answer. A server can start work on the next question immediately. It can also wait until every question has completed the round. Waiting leaves some generation slots empty near the end of a round. Proceeding independently can leave a few hard questions running alone at the end of the batch. Which delay costs more depends on the work that remains.
-
-The experiment compares both schedules with the same voting rule and model weights. Figure~\ref{fig:timecost} also compares weights under each sampling rule. The primary outcome is elapsed time until the last answer in a batch of 40 questions. A token count measures generated text. It cannot describe how much of that work the server performed at the same time.
-\begin{figure}[!ht]
-\centering
-\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
-\node[anchor=west,font=\sffamily\bfseries\small] at (0,6) {Sampling};
-\node[anchor=west,font=\sffamily\bfseries\small] at (120,6) {Elapsed seconds};
-\node[font=\sffamily\bfseries\small] at (329,6) {Tokens};
-\node[font=\sffamily\bfseries\small] at (412,6) {Correct};
-\fill[mist,rounded corners=3pt] (0,-40) rectangle (439,-2);
-\node[anchor=west,font=\sffamily\bfseries\small] at (3,-21) {Eight attempts};
-\draw[rust,line width=6pt] (96,-13) -- (245.80400000000003,-13);
-\node[anchor=west,text=rust] at (248.80400000000003,-13) {440.6};
-\node[anchor=east] at (356,-13) {1,166,553};
-\node[] at (412,-13) {31};
-\draw[sea,line width=6pt] (96,-29) -- (220.81400000000002,-29);
-\node[anchor=west,text=sea] at (223.81400000000002,-29) {367.1};
-\node[anchor=east] at (356,-29) {994,066};
-\node[] at (412,-29) {35};
-\fill[mist,rounded corners=3pt] (0,-82) rectangle (439,-44);
-\node[anchor=west,font=\sffamily\bfseries\small] at (3,-63) {Vote in rounds};
-\draw[rust,line width=6pt] (96,-55) -- (204.936,-55);
-\node[anchor=west,text=rust] at (207.936,-55) {320.4};
-\node[anchor=east] at (356,-55) {642,917};
-\node[] at (412,-55) {33};
-\draw[sea,line width=6pt] (96,-71) -- (190.38400000000001,-71);
-\node[anchor=west,text=sea] at (193.38400000000001,-71) {277.6};
-\node[anchor=east] at (356,-71) {462,527};
-\node[] at (412,-71) {36};
-\fill[mist,rounded corners=3pt] (0,-124) rectangle (439,-86);
-\node[anchor=west,font=\sffamily\bfseries\small] at (3,-105) {Independent};
-\draw[rust,line width=6pt] (96,-97) -- (196.538,-97);
-\node[anchor=west,text=rust] at (199.538,-97) {295.7};
-\node[anchor=east] at (356,-97) {564,783};
-\node[] at (412,-97) {34};
-\draw[sea,line width=6pt] (96,-113) -- (187.324,-113);
-\node[anchor=west,text=sea] at (190.324,-113) {268.6};
-\node[anchor=east] at (356,-113) {495,215};
-\node[] at (412,-113) {37};
-\node[anchor=west] at (6,-140) {\textcolor{rust}{\rule{13pt}{5pt} Original weights}\qquad\textcolor{sea}{\rule{13pt}{5pt} Edited weights}};
-\end{tikzpicture}
-\caption{All 40 questions on one \code{H200 NVL} with 16 slots. Each pair uses the same sampling rule. Time bars start at zero.}\label{fig:timecost}
-\end{figure}
-
-
-Against eight attempts with original weights, the edited model with independent voting took 39.0\% less time and generated 57.5\% fewer tokens. The time ratio was $440.551/268.561=1.64$. That comparison changes both the model and the sampling rule. With independent voting already enabled, the edit reduced elapsed time by 9.2\%. With the edit already applied, switching from rounds to independent decisions reduced elapsed time by only 3.2\%.
-\newpage
-\section{How the Comparison Was Run}
-\subsection{Questions and Generation}
-All 40 questions arrived together, 25 from MATH-500 and 15 from MMLU-Pro in technical subjects. Qwen3-4B used thinking mode, bfloat16 weights, temperature 0.6, nucleus probability 0.95, one log probability per token, an 8192-token context and a 6144-token generation cap. The script disables prefix caching and warms up the engine. It defaults to seeds 42 through 49. The run summary omits the seeds.
-A fixed rank eight update targets layers 27 and 30 at scale 20. Following the idea of protecting selected directions~\cite{alpha}, the filter multiplies each component by $1/(1+r)$, where $r$ is activation energy relative to the calibration mean. Figure~\ref{fig:edit} shows the effect for $r=4$ horizontally and $r=1/9$ vertically.
-\begin{figure}[!ht]
-\centering
-\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
-\fill[mist,rounded corners=4pt] (0,0) rectangle (215,94);
-\draw[ink!45,->] (15,17)--(202,17);
-\draw[ink!45,->] (15,17)--(15,85);
-\draw[sea!50,dashed] (47,17)--(47,66);
-\draw[rust!60,dashed] (175,17)--(175,72);
-\draw[rust,->,line width=1.8pt] (15,17)--(175,72);
-\draw[sea,->,line width=1.8pt] (15,17)--(47,66.5);
-\node[text=sea] at (63,77) {Applied};
-\node[text=rust] at (167,82) {Proposed};
-\node at (109,7) {Frequently active direction};
-\node[anchor=west,font=\sffamily\bfseries\small] at (225,84) {Mean tokens per attempt};
-\node[anchor=west] at (225,64) {Eight attempts per question};
-\draw[rust,line width=8pt] (229,43)--(389,43);
-\draw[sea,line width=8pt] (229,22)--(365.4,22);
-\node[anchor=west,text=rust] at (391,43) {3,645};
-\node[anchor=west,text=sea] at (368,22) {3,106};
-\end{tikzpicture}
-\caption{An illustrative update (left) and measured answer length (right). Editing reduced mean length by 14.8\% over 320 attempts per model at 16 slots.}\label{fig:edit}
-\end{figure}
-\subsection{Voting and Scheduling}
-The baseline takes eight attempts. Adaptive-Consistency~\cite{asc} checks the two largest valid vote counts $a,b$ after at least two valid answers. With no runner-up, $b=0$. Sampling stops at eight attempts or when
+Each feedforward block ends with a matrix $W\in\mathbb R^{2560\times9728}$ that maps an activation $x$ back to the residual stream. Column $i$ contributes $x_i W_{:i}$. We change this map once in layers 27 and 30 of Qwen3-4B. The construction uses the output directions associated with long answers to propose a change, then uses the input directions seen on separate text to constrain it. The distinction matters because these operations act on opposite sides of $W$.
+\subsection{Which Columns Contribute to the Contrast?}
+The extraction record contains 100 generations. The procedure selected 40 long, repetitive or truncated answers and 40 concise answers. It averaged hidden states within spans of each answer. Let $\bar h_L,\bar h_C$ denote the group means of the primary spans at a layer's output. Let $\bar x_L,\bar x_C$ denote the corresponding input means at its final feedforward matrix. Define
 \begin{equation}
-\Pr(X>1/2)\geq 0.85,\qquad X\sim\mathrm{Beta}(a+1,b+1).
+ u=\frac{\bar h_L-\bar h_C}{\|\bar h_L-\bar h_C\|_2+10^{-12}},\qquad
+ c_i=(\bar x_{L,i}-\bar x_{C,i})\,u^\top W_{:i}.
 \end{equation}
-Two matching answers give 0.875 and two different answers give 0.5. This measures support for a lead, not correctness. Rounds queue all first attempts before all second attempts and wait for the whole group. Independent workers queue pairs per question. Both then add one attempt per unresolved question at a time under the same slot limit (Fig.~\ref{fig:queue}).
-\begin{figure}[!ht]
-\centering
-\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
-\node[anchor=west,font=\sffamily\bfseries\small] at (0,-8) {Rounds};
-\node[] at (99,0) {A};
-\draw[ink!15] (115,0)--(423,0);
-\node[] at (99,-18) {B};
-\draw[ink!15] (115,-18)--(423,-18);
-\fill[ink,rounded corners=2pt] (115,-7) rectangle (181,7);
-\node[text=white] at (148,0) {7 / 9};
-\fill[ink,rounded corners=2pt] (115,-25) rectangle (291,-11);
-\node[text=white] at (203,-18) {12 / 12};
-\fill[rust!12] (182,-7) rectangle (290,7);
-\node[text=rust] at (236,0) {Waiting};
-\fill[sea,rounded corners=2pt] (292,-7) rectangle (334,7);
-\node[text=white] at (313,0) {7};
-\fill[sea,rounded corners=2pt] (336,-7) rectangle (378,7);
-\node[text=white] at (357,0) {7};
-\fill[sea,rounded corners=2pt] (380,-7) rectangle (422,7);
-\node[text=white] at (401,0) {7};
-\draw[sea,densely dashed] (423,8)--(423,-26);
-\node[anchor=west,font=\sffamily\bfseries\small] at (0,-61) {Independent};
-\node[] at (99,-53) {A};
-\draw[ink!15] (115,-53)--(423,-53);
-\node[] at (99,-71) {B};
-\draw[ink!15] (115,-71)--(423,-71);
-\fill[ink,rounded corners=2pt] (115,-60) rectangle (181,-46);
-\node[text=white] at (148,-53) {7 / 9};
-\fill[ink,rounded corners=2pt] (115,-78) rectangle (291,-64);
-\node[text=white] at (203,-71) {12 / 12};
-\fill[sea,rounded corners=2pt] (182,-60) rectangle (224,-46);
-\node[text=white] at (203,-53) {7};
-\fill[sea,rounded corners=2pt] (226,-60) rectangle (268,-46);
-\node[text=white] at (247,-53) {7};
-\fill[sea,rounded corners=2pt] (270,-60) rectangle (312,-46);
-\node[text=white] at (291,-53) {7};
-\draw[sea,densely dashed] (313,-45)--(313,-79);
-\node[anchor=west] at (115,-91) {Earlier \hspace{228pt} Later};
-\draw[->,ink!60] (153,-91)--(388,-91);
-\end{tikzpicture}
-\caption{Illustrative answers. Question A gets two different answers while B is still running. Independent scheduling starts the next attempt immediately.}\label{fig:queue}
-\end{figure}
-
-The server groups equivalent answers as they arrive. Invalid answers cast no vote. The largest group wins, with ties broken by answer key. Any correct member earns group credit. Reference answers affect grading only. Batch time includes generation, extraction, grading and scheduling. It excludes loading and editing. Occupancy measures time with generation slots in use.
+The scores sum to $u^\top W(\bar x_L-\bar x_C)$. Thus each score measures one column's signed contribution to the projected difference at this matrix. The diagonal mask $M$ selects the 174 largest signed scores, rather than the largest magnitudes. A large score can also reflect question difficulty.
+\subsection{Eight Output Directions}
+Let $H$ contain the 200 span means as rows (120 long, 80 concise). Let $U$ contain the first eight right singular vectors of the column-centered $H$. For the matrix $H_L$ of primary long spans, take the leading eight left singular vectors $Q$ and singular values $s_j$ of
+\begin{equation}
+ E^\top=\left[(H_L-\mathbf 1\bar h_C^\top)UU^\top\right]^\top.
+\end{equation}
+Centering the pooled spans identifies shared variation. Subtracting the concise mean in the second step measures how the long spans depart from that reference. With $w_j=s_j/(s_1+10^{-12})$ and $d_j=w_j/(\|w\|_2+10^{-12})$, the proposed update is
+\begin{equation}\label{eq:base}
+ B=-20\,Q\,\mathrm{diag}(d_1,\ldots,d_8)Q^\top W M.
+\end{equation}
 \newpage
-\section{The Schedules Changed Order}
+\section{From the Proposal to the Stored Weights}
+\subsection{Why the Sign Can Change}
+The derivation assumes exact arithmetic. The implementation stores the extracted directions and weights in 32-bit floating point. For a selected column $i$, orthonormality gives $q_j^\top B_{:i}=-20d_j q_j^\top W_{:i}$. Adding the original column yields
+\begin{equation}
+ q_j^\top(W+B)_{:i}=(1-20d_j)\,q_j^\top W_{:i}.
+\end{equation}
+A nonzero component reverses sign when $d_j>0.05$ and grows in magnitude when $d_j>0.10$. In the archived extraction for layer 27, $d_1\simeq0.895$. A component of $+1$ would become $-16.90$ before filtering. This calculation concerns the proposal only. The live summary identifies the layers and scale but does not store a checksum of the extracted directions.
+\subsection{What Calibration Minimizes}
+Let $X_m,X_w$ stack input activations for Massive Multitask Language Understanding (MMLU) development prompts with answers and 32 WikiText-2 training passages. Each text is capped at 512 tokens. Set $G_j=X_j^\top X_j$. Equal trace normalization gives the two sources equal total weight, regardless of token count:
+\begin{equation}
+ K_0=\tfrac12\left(\frac{G_m}{\mathrm{tr}\,G_m}+\frac{G_w}{\mathrm{tr}\,G_w}\right),\qquad
+ \lambda=\frac{\mathrm{tr}\,K_0}{9728},\qquad K=K_0+10^{-8}\lambda I.
+\end{equation}
+For any update $D$, $\mathrm{tr}(DG_{j}D^\top)=\lVert X_{j}D^\top\rVert_F^2$ measures the total squared change to the matrix outputs on fixed calibration inputs. The implemented filter solves
+\begin{equation}
+ \min_D\ \tfrac12\|D-B\|_F^2+\tfrac{1}{2\lambda}\mathrm{tr}(DKD^\top).
+\end{equation}
+The gradient is $D-B+DK/\lambda$. Since $I+K/\lambda$ is positive definite, the unique minimizer for $K=V\,\mathrm{diag}(e_i)V^\top$ is
+\begin{equation}\label{eq:filter}
+ D=B(I+K/\lambda)^{-1}
+   =BV\,\mathrm{diag}\!\left(\frac{1}{1+e_i/\lambda}\right)V^\top.
+\end{equation}
 \begin{figure}[!ht]
 \centering
-\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,text=ink]
-\node[font=\sffamily\bfseries\small] at (70,15) {4 slots};
-\fill[mist,rounded corners=3pt] (1,-65) rectangle (139,5);
-\draw[ink!40,dashed] (5,-42)--(135,-42);
-\draw[ink,line width=1.3pt] (47,-28.272)--(93,-27.744);
-\fill[rust] (47,-28.272) circle (3pt);
-\node[text=rust] at (23,-28.272) {+10.4\%};
-\fill[sea] (93,-27.744) circle (3pt);
-\node[text=sea] at (117,-27.744) {+10.8\%};
-\node[font=\sffamily\bfseries\small] at (219,15) {8 slots};
-\fill[mist,rounded corners=3pt] (150,-65) rectangle (288,5);
-\draw[ink!40,dashed] (154,-42)--(284,-42);
-\draw[ink,line width=1.3pt] (196,-32.76)--(242,-8.735999999999997);
-\fill[rust] (196,-32.76) circle (3pt);
-\node[text=rust] at (172,-32.76) {+7.0\%};
-\fill[sea] (242,-8.735999999999997) circle (3pt);
-\node[text=sea] at (266,-8.735999999999997) {+25.2\%};
-\node[font=\sffamily\bfseries\small] at (368,15) {16 slots};
-\fill[mist,rounded corners=3pt] (299,-65) rectangle (437,5);
-\draw[ink!40,dashed] (303,-42)--(433,-42);
-\draw[ink,line width=1.3pt] (345,-52.164)--(391,-46.224000000000004);
-\fill[rust] (345,-52.164) circle (3pt);
-\node[text=rust] at (321,-52.164) {-7.7\%};
-\fill[sea] (391,-46.224000000000004) circle (3pt);
-\node[text=sea] at (415,-46.224000000000004) {-3.2\%};
-\node[] at (219,-77) {\textcolor{rust}{Original weights}\quad to \quad\textcolor{sea}{Edited weights}\qquad Dashed line = equal time};
+\begin{tikzpicture}[x=1pt,y=1pt,font=\footnotesize]
+\draw[thin,->] (0,0)--(192,0);
+\draw[thin,->] (0,0)--(0,87);
+\draw[thin,densely dotted] (0,40)--(36,40)--(36,0) (0,16)--(144,16)--(144,0);
+\draw[black,thick,domain=0:5,samples=100] plot ({36*\x},{80/(1+\x)});
+\fill (36,40) circle (1.8pt) (144,16) circle (1.8pt);
+\node[left] at (0,80) {1};
+\node[left] at (0,40) {0.5};
+\node[left] at (0,16) {0.2};
+\node[below] at (36,0) {1};
+\node[below] at (144,0) {4};
+\node[below] at (93,-11) {Relative activation energy $e_i/\lambda$};
+\node[anchor=west] at (78,72) {Fraction retained};
+\node[anchor=west] at (78,55) {$f(r)=1/(1+r)$};
+\node[anchor=west] at (218,42) {$\begin{array}{lrr}\toprule
+ &\text{Layer 27}&\text{Layer 30}\\\midrule
+ \text{First multiplier}&-16.90&-17.19\\
+ \text{Eighth multiplier}&-0.47&-0.53\\\midrule
+ \sum_i f(e_i/\lambda)&7101.90&7082.81\\\bottomrule
+ \end{array}$};
 \end{tikzpicture}
-\caption{Time change from rounds to independent voting. Below zero, independent voting finished sooner. Each panel compares the same two schedules within one setting.}\label{fig:time}
+\caption{Left, the analytic filter on input directions. Right, the first two rows describe the unfiltered output multipliers from the archived extraction. The last row sums the live filter factors over 9728 input directions.}\label{fig:filter}
 \end{figure}
 
-\begin{table}[h]
-\centering\caption{Edited model on the same 40 questions. Each pair lists rounds first and independent decisions second. Tokens are means per question.}\label{tab:times}
-\begin{tabular}{rlrrr}\toprule
-Slots&Device&Seconds&Tokens&Correct\\\midrule
-4&\code{H100}&614.9 / 681.6&11,128 / 11,516&35 / 35\\
-8&Unspecified&691.1 / 865.2&11,605 / 13,958&36 / 37\\
-16&\code{H200 NVL}&277.6 / 268.6&11,563 / 12,380&36 / 37\\\bottomrule
+The filter in Fig.~\ref{fig:filter} scales input directions, so it generally mixes columns. Even when $B_{:i}=0$, $D_{:i}$ can be nonzero. For example, take one row of $B$ in two input dimensions and ignore the numerical stabilizer:
+\begin{equation}
+ B=\begin{bmatrix}1&0\end{bmatrix},\quad
+ K/\lambda=\begin{bmatrix}1&1/2\\1/2&1\end{bmatrix},\quad
+ D=\begin{bmatrix}1&0\end{bmatrix}
+ \begin{bmatrix}2&1/2\\1/2&2\end{bmatrix}^{-1}
+ =\begin{bmatrix}8/15&-2/15\end{bmatrix}.
+\end{equation}
+The second column changes because the two inputs are correlated. With a diagonal $K$, that column would stay zero. Right multiplication preserves the rank bound of eight before rounding.
+
+Across both layers the combined Frobenius norm fell from 24.587 to 15.614, retaining 63.5\% of the proposed update norm. After adding $D$ and storing the result in bfloat16, 40,172,815 of 49,807,360 entries differed. Rounding need not preserve rank.
+\newpage
+\section{Separating Answer Length From Attempt Count}
+We tested 25 MATH-500 and 15 MMLU-Pro technical questions. All 40 entered the queue together. Qwen3-4B used thinking mode, bfloat16 weights, temperature 0.6, nucleus probability 0.95, one log probability per token, an 8192-token context and a 6144-token output limit per attempt. The script disables prefix caching, warms the engine and defaults to seeds 42 through 49. The recorded summary omits the seeds. Time covers generation, extraction, grading and scheduling. It excludes model loading and edit preparation.
+\begin{table}[!ht]
+\centering\caption{One batch per configuration on an \code{H200 NVL} with 16 generation slots. Attempts and tokens are totals over 40 questions. Fewer seconds and more correct answers are preferable.}\label{tab:live}
+\begin{tabular}{llrrrr}\toprule
+Weights&Sampling&Attempts&Tokens&Seconds&Correct\\\midrule
+Original&Fixed&320&1,166,553&440.6&31\\
+Edited&Fixed&320&994,066&367.1&35\\\midrule
+Original&Rounds&141&642,917&320.4&33\\
+Edited&Rounds&117&462,527&277.6&36\\\midrule
+Original&Independent&127&564,783&295.7&34\\
+Edited&Independent&125&495,215&268.6&37\\\bottomrule
 \end{tabular}
 \end{table}
 
-Figure~\ref{fig:time} and Table~\ref{tab:times} compare the edited runs. With 16 slots, the independent schedule used 3.125 attempts per question compared with 2.925 in rounds. It occupied 62.2\% of available slot time compared with 54.4\%. Higher occupancy is consistent with the shorter run despite the extra work. It cannot establish the cause. The schedules produced different answers and lengths even with the same seed rule.
+The fixed rows of Table~\ref{tab:live} isolate the comparison with eight attempts per question. Mean tokens per attempt fell by 14.8\%. The edited model finished 73.5 seconds sooner. These runs compare the full edit with the original weights. They cannot tell us how much of the difference came from the calibration filter alone.
+\subsection{Adaptive Voting}
+After two valid answers, Adaptive-Consistency~\cite{asc} uses the two largest vote counts $a,b$, with $b=0$ for an absent runner-up. It stops if $\Pr(Z>1/2)\geq0.85$ for $Z\sim\mathrm{Beta}(a+1,b+1)$, or after eight attempts. Invalid answers consume time but cast no vote. The server groups equivalent answers as they arrive. Reference answers affect grading only.
 
-The original weights showed the same direction of change. Independent decisions took 10.4\% longer with four slots and 7.0\% longer with eight, then 7.7\% less time with sixteen. The merged summary labels the overall file \code{H100} but identifies the 16-slot rows as \code{H200 NVL}\@. The eight-slot rows lack device labels. These are separate comparisons, not a controlled scaling curve.
+Rounds queue all first attempts before second attempts and wait for the group. Independent workers request an initial pair per question, then add attempts one at a time. With edited weights, switching from eight attempts to independent voting reduced the count from 320 to 125. The 39.0\% time reduction from 440.6 to 268.6 seconds includes both changes.
+
+Against rounds with edited weights, independent voting generated 32,688 more tokens but finished 9.0 seconds sooner. At four and eight slots it took 10.8\% and 25.2\% longer. Devices differed across settings, and the eight-slot rows lack device labels. One run per configuration cannot establish a scheduling threshold or a reliable accuracy gain.
 \section{Related Work}
-Earlier work studied adaptive voting~\cite{asc}, reducing overthinking through manifold steering~\cite{huang}, and combining shorter reasoning with dynamic branch selection in a serving system~\cite{sart}. Kashaniyan and Jannesari compared schedules at fixed sample counts~\cite{count}. The contribution here is a measured comparison of two schedules under both original and edited weights. The experiment does not establish a new voting algorithm or superiority over other serving systems.
-
+Huang et~al.~\cite{huang} studied manifold steering for overthinking. AlphaEdit~\cite{alpha} protects directions during knowledge editing. Here a continuous filter penalizes changes on calibration inputs. Related serving work studies branch selection~\cite{sart} and schedules at fixed sample counts~\cite{count}.
 \section{Conclusion}
-Independent scheduling saved time only in the 16-slot comparison. Each configuration has one recorded time. There are no timing repeats to establish whether the nine second difference persists. One question changes accuracy by 2.5 percentage points. The aggregate counts cannot establish a reliable accuracy gain. A controlled follow-up would repeat both schedules in randomized order on one device and use identical recorded attempt lengths to isolate scheduling effects.
+The edit changed mean length even at a fixed attempt count. A matched comparison of the proposal $B$ and the filtered update $D$ would test whether calibration preserves answer quality while retaining that reduction.
 \begin{thebibliography}{5}
-\bibitem{alpha} J.~Fang et~al., ``AlphaEdit: Null-Space Constrained Knowledge Editing for Language Models,'' 2024.\ \url{https://arxiv.org/abs/2410.02355}.
 \bibitem{asc} P.~Aggarwal et~al., ``Let\textquotesingle{}s Sample Step by Step: Adaptive-Consistency for Efficient Reasoning and Coding with LLMs,'' 2023.\ \url{https://arxiv.org/abs/2305.11860}.
 \bibitem{huang} Y.~Huang et~al., ``Mitigating Overthinking in Large Reasoning Models via Manifold Steering,'' 2025.\ \url{https://arxiv.org/abs/2505.22411}.
+\bibitem{alpha} J.~Fang et~al., ``AlphaEdit: Null-Space Constrained Knowledge Editing for Language Models,'' 2024.\ \url{https://arxiv.org/abs/2410.02355}.
 \bibitem{sart} Y.~Wang et~al., ``Thinking Short and Right Over Thinking Long: Serving LLM Reasoning Efficiently and Accurately,'' 2025.\ \url{https://arxiv.org/abs/2505.13326}.
 \bibitem{count} M.~Kashaniyan and A.~Jannesari, ``Sample Count Is Not Enough: Candidate-Generation Strategy Shapes the Energy and Performance of LLM Test-Time Scaling,'' 2026.\ \url{https://arxiv.org/abs/2609.19499}.
 \end{thebibliography}
